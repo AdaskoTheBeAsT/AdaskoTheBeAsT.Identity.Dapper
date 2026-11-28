@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <NoWarn>$(NoWarn);CC0091;RS1038</NoWarn>
+    <DefineConstants>$(DefineConstants);MYSQL_CONNECTOR</DefineConstants>
     <IsPackable>true</IsPackable>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <IncludeBuildOutput>false</IncludeBuildOutput>
@@ -9,7 +10,6 @@
     <RepositoryType>github</RepositoryType>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <Description>Autogenerates ASP.NET Core Identity stores using Dapper and MySqlConnector</Description>
-    <PackageVersion>5.0.0</PackageVersion>
     <Authors>Adam "AdaskoTheBeAsT" Pluciński</Authors>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IncludeSymbols>false</IncludeSymbols>
@@ -26,9 +26,9 @@
   <Import Project="..\AdaskoTheBeAsT.Identity.Dapper.Shared\ProviderGenerator.props" />
 
   <ItemGroup>
+    <PackageReference Include="MySqlConnector" Version="[2.6.1,4.0.0)" />
     <!-- Both MySQL drivers use the same dialect, schema, and Dapper type handlers. -->
     <Compile Include="..\AdaskoTheBeAsT.Identity.Dapper.MySql\MySql*.cs"
-             Exclude="..\AdaskoTheBeAsT.Identity.Dapper.MySql\MySqlIdentityStoreGeneratorBase.cs"
              Link="MySql\%(Filename)%(Extension)" />
   </ItemGroup>
 

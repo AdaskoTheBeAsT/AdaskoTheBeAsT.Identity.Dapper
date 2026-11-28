@@ -48,7 +48,6 @@ internal sealed class TestDatabase(
     {
         if (string.Equals(provider, "Sqlite", StringComparison.Ordinal))
         {
-            SQLitePCL.Batteries.Init();
             var path = Path.GetTempFileName();
             return new TestDatabase(provider, new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString(), sqliteFile: path);
         }

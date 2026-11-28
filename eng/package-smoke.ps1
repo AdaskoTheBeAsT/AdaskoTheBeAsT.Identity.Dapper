@@ -7,14 +7,14 @@ $repo = Split-Path $PSScriptRoot -Parent
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("identity-package-smoke-" + [guid]::NewGuid().ToString('N'))
 $feed = Join-Path $scratch 'feed'
 $consumer = Join-Path $scratch 'consumer'
-$version = '5.0.0-quality-smoke'
+$version = '5.2.0-quality-smoke'
 $frameworks = @('net10.0', 'net11.0')
 $targetFrameworks = $frameworks -join ';'
 $providers = @(
     @{ Name = 'SqlServer'; Driver = 'Microsoft.Data.SqlClient'; DriverVersion = '7.1.1'; ConnectionType = 'Microsoft.Data.SqlClient.SqlConnection' }
     @{ Name = 'PostgreSql'; Driver = 'Npgsql'; DriverVersion = '10.0.3'; ConnectionType = 'Npgsql.NpgsqlConnection' }
     @{ Name = 'MySql'; Driver = 'MySql.Data'; DriverVersion = '26.10.0'; ConnectionType = 'MySql.Data.MySqlClient.MySqlConnection' }
-    @{ Name = 'MySqlConnector'; Driver = 'MySqlConnector'; DriverVersion = '2.6.1'; ConnectionType = 'MySqlConnector.MySqlConnection' }
+    @{ Name = 'MySqlConnector'; ConnectionType = 'MySqlConnector.MySqlConnection' }
     @{ Name = 'Oracle'; Driver = 'Oracle.ManagedDataAccess.Core'; DriverVersion = '23.26.401'; ConnectionType = 'Oracle.ManagedDataAccess.Client.OracleConnection' }
 )
 $jwtProviders = @('MySql', 'MySqlConnector', 'Oracle', 'PostgreSql', 'Sqlite')
@@ -24,7 +24,7 @@ function Invoke-DotNet {
     if ($LASTEXITCODE -ne 0) { throw "dotnet failed with exit code $LASTEXITCODE" }
 }
 
-function Assert-PackageAssets([string] $Package, [string[]] $ExpectedEntries, [switch] $ExpectJwtSchema) {
+function Assert-PackageAssets([string] $Package, [string[]] $ExpectedEntries, [switch] $ExpectJwtSchema, [switch] $ExpectSymbols) {
     $archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $feed "$Package.$version.nupkg"))
     try {
         $assetEntries = @($archive.Entries.FullName | Where-Object { $_ -match '^(lib|analyzers)/' -and $_ -notmatch '\.(xml|pdb)$' })
@@ -38,6 +38,20 @@ function Assert-PackageAssets([string] $Package, [string[]] $ExpectedEntries, [s
     }
     finally {
         $archive.Dispose()
+    }
+
+    if ($ExpectSymbols) {
+        $symbols = [IO.Compression.ZipFile]::OpenRead((Join-Path $feed "$Package.$version.snupkg"))
+        try {
+            foreach ($framework in $frameworks) {
+                if (!$symbols.GetEntry("lib/$framework/$Package.pdb")) {
+                    throw "$Package is missing symbols for $framework."
+                }
+            }
+        }
+        finally {
+            $symbols.Dispose()
+        }
     }
 }
 
@@ -70,7 +84,7 @@ try {
         ) + @($providers | ForEach-Object { "AdaskoTheBeAsT.Identity.Dapper.$($_.Name)" }) +
             @($jwtProviders | ForEach-Object { "AdaskoTheBeAsT.Identity.Dapper.AspNetCore.$_" })
         foreach ($project in $packProjects) {
-            Invoke-DotNet pack (Join-Path $repo "src/$project/$project.csproj") -c $Configuration -o $feed "-p:PackageVersion=$version" "-p:GeneratePackageOnBuild=false"
+            Invoke-DotNet pack (Join-Path $repo "src/$project/$project.csproj") -c $Configuration -o $feed "-p:Version=$version" "-p:GeneratePackageOnBuild=false"
         }
     }
     finally {
@@ -82,11 +96,11 @@ try {
     $sqlStoresPackage = "$aspNetPackage.SqlServer"
     Assert-PackageAssets $corePackage (@($frameworks; 'netstandard2.0') | ForEach-Object { "lib/$_/$corePackage.dll" })
     foreach ($package in $aspNetPackage, $sqlStoresPackage) {
-        Assert-PackageAssets $package ($frameworks | ForEach-Object { "lib/$_/$package.dll" })
+        Assert-PackageAssets $package ($frameworks | ForEach-Object { "lib/$_/$package.dll" }) -ExpectSymbols
     }
     foreach ($provider in $jwtProviders) {
         $package = "$aspNetPackage.$provider"
-        Assert-PackageAssets $package ($frameworks | ForEach-Object { "lib/$_/$package.dll" }) -ExpectJwtSchema
+        Assert-PackageAssets $package ($frameworks | ForEach-Object { "lib/$_/$package.dll" }) -ExpectJwtSchema -ExpectSymbols
     }
     foreach ($providerName in @('Sqlite') + @($providers.Name)) {
         $package = "$corePackage.$providerName"
@@ -221,6 +235,21 @@ public class ApplicationUserToken : IdentityUserToken<Guid> { }
     foreach ($provider in $providers) {
         $providerConsumer = Join-Path $scratch "consumer-$($provider.Name)"
         New-Item -ItemType Directory -Path $providerConsumer | Out-Null
+        # MySqlConnector comes from the generator package itself.
+        $driverReference = if ($provider.ContainsKey('Driver')) {
+            "    <PackageReference Include=""$($provider.Driver)"" Version=""$($provider.DriverVersion)"" />"
+        }
+        $pkcsReferences = if ($provider.Name -in 'SqlServer', 'Oracle') {
+            # Override the vulnerable versions pulled in by these smoke-test drivers.
+            @'
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
+  </ItemGroup>
+'@
+        }
         @"
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
@@ -232,8 +261,9 @@ public class ApplicationUserToken : IdentityUserToken<Guid> { }
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="AdaskoTheBeAsT.Identity.Dapper.$($provider.Name)" Version="$version" />
-    <PackageReference Include="$($provider.Driver)" Version="$($provider.DriverVersion)" />
+$driverReference
   </ItemGroup>
+$pkcsReferences
 </Project>
 "@ | Set-Content -LiteralPath (Join-Path $providerConsumer 'Consumer.csproj')
 

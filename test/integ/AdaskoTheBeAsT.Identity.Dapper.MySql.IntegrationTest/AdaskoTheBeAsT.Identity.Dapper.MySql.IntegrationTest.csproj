@@ -14,7 +14,8 @@
     <PackageReference Include="Dapper.SqlBuilder" Version="2.1.100" />
     <PackageReference Include="dbup-mysql" Version="6.1.0" />
     <PackageReference Include="MySql.Data" Version="26.10.0" />
-    <PackageReference Include="MySqlConnector" Version="2.6.1" />
+    <!-- DbUp's transitive minimum (2.3.5) is vulnerable; use the same version as the MySqlConnector tests. -->
+    <PackageReference Include="MySqlConnector" Version="3.0.0" />
     <PackageReference Include="Testcontainers.MySql" Version="4.17.0" />
   </ItemGroup>
 

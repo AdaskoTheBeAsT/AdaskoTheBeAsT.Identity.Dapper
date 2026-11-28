@@ -9,7 +9,7 @@
 >
 > If you like ASP.NET Core Identity but do not want EF Core in the store layer, this repository gives you source-generated Dapper stores and SQL for SQL Server, PostgreSQL, MySQL, Oracle, and SQLite, plus optional ASP.NET Core JWT + MFA packages for single-service and distributed microservice APIs.
 
-**Start here:** [Use the Identity stores](#-quick-start) · [Add JWT and MFA](#jwt-authentication-mfa-and-authorization) · [Run Angular or React](#run-the-angular-or-react-sample) · [Browse developer guides](docs/README.md)
+**Start here:** [Use the Identity stores](#-quick-start) · [Add JWT and MFA](#jwt-authentication-mfa-and-authorization) · [Store profiles and folders](#user-profiles-and-private-folders) · [Upgrade to 5.2.0](MIGRATION.md#migrating-from-5x-to-520)
 
 ## ✨ Why developers like it
 
@@ -35,16 +35,16 @@
 
 The shared runtime package is `AdaskoTheBeAsT.Identity.Dapper`; most applications install a provider package and let that pull in the core runtime.
 
-Provider packages ship one `netstandard2.0` source generator for the compiler host (Roslyn 4.14 or later). Consuming projects need C# 11 or later because the generated code uses raw string literals. NuGet selects the application's runtime assets separately from the shared library's `netstandard2.0`, `net10.0`, and `net11.0` builds.
+Provider packages ship one `netstandard2.0` source generator for compiler hosts with Roslyn 5.12 or later. Build with the .NET 11 SDK even when targeting .NET 10. Consuming projects need C# 11 or later because the generated code uses raw string literals. NuGet selects the application's runtime assets separately from the shared library's `netstandard2.0`, `net10.0`, and `net11.0` builds.
 
 ## ⚡ Quick start
 
 ### 1. Install the provider package and its database driver
 
 The provider package pulls in the shared runtime, Dapper, and Identity stores.
-The database driver must be installed in the consuming project. These are the
-driver versions used by the tests; choose compatible versions for your app.
-The Oracle provider also brings in `AdaskoTheBeAsT.Dapper.Oracle`.
+Install a compatible database driver where shown below. Both MySQL generator
+packages include their respective drivers, and the Oracle provider brings in
+`AdaskoTheBeAsT.Dapper.Oracle`.
 
 ```bash
 # SQL Server
@@ -55,17 +55,15 @@ dotnet add package Microsoft.Data.SqlClient --version 7.1.1
 dotnet add package AdaskoTheBeAsT.Identity.Dapper.PostgreSql
 dotnet add package Npgsql --version 10.0.3
 
-# MySQL with MySql.Data
+# MySQL with MySql.Data (includes the driver)
 dotnet add package AdaskoTheBeAsT.Identity.Dapper.MySql
-dotnet add package MySql.Data --version 26.10.0
 
-# MySQL with MySqlConnector (alternative)
+# MySQL with MySqlConnector (alternative; includes the driver)
 dotnet add package AdaskoTheBeAsT.Identity.Dapper.MySqlConnector
-dotnet add package MySqlConnector --version 2.6.1
 
 # Oracle
 dotnet add package AdaskoTheBeAsT.Identity.Dapper.Oracle
-dotnet add package Oracle.ManagedDataAccess.Core --version 23.26.301
+dotnet add package Oracle.ManagedDataAccess.Core --version 23.26.401
 
 # SQLite
 dotnet add package AdaskoTheBeAsT.Identity.Dapper.Sqlite
@@ -233,6 +231,10 @@ Install `AdaskoTheBeAsT.Identity.Dapper.AspNetCore` (.NET 10 or .NET 11) to add 
 
 For payloads and error responses, see the [HTTP endpoint reference](docs/auth-api.md). For browser token storage, refresh races, and redirects, see [browser integration](docs/browser-integration.md).
 
+## User profiles and private folders
+
+The SQLite ASP.NET Core package adds two independent, opt-in stores. Store a typed profile as versioned JSON with optimistic concurrency, or let users organize shortcuts to app entities in private nested folders. Neither feature changes the Identity store, adds JWT claims, or maps HTTP endpoints. See [user profiles and private folders](docs/user-data.md) for schema setup and access checks.
+
 ## Run the Angular or React sample
 
 The [sample walkthrough](samples/JwtSpa/README.md) starts a real ASP.NET Core issuer with generated Identity stores and in-memory SQLite. Try registration, password sign-in, QR-based authenticator setup, recovery-code sign-in, MFA-only endpoints, refresh rotation, and session revocation without Docker or a database server.
@@ -242,7 +244,7 @@ The [sample walkthrough](samples/JwtSpa/README.md) starts a real ASP.NET Core is
 
 ## 📚 Examples and useful docs
 
-- [Developer guides](docs/README.md): JWT, MFA, HTTP contracts, claims, provider configuration, and browser integration
+- [Developer guides](docs/README.md): JWT, MFA, HTTP contracts, claims, user data, provider configuration, and browser integration
 - [Angular and React samples](samples/JwtSpa/README.md): both run against the same local SQLite API
 - [`samples/Sample.SqlServer2`](https://github.com/AdaskoTheBeAsT/AdaskoTheBeAsT.Identity.Dapper/tree/main/samples/Sample.SqlServer2) — SQL Server sample that consumes the NuGet packages
 - [`samples/Sample.SqlServer`](https://github.com/AdaskoTheBeAsT/AdaskoTheBeAsT.Identity.Dapper/tree/main/samples/Sample.SqlServer) — SQL Server sample that references local projects
@@ -250,16 +252,9 @@ The [sample walkthrough](samples/JwtSpa/README.md) starts a real ASP.NET Core is
 - [`samples/OracleConsoleApp/PrepareOracleDb.txt`](https://github.com/AdaskoTheBeAsT/AdaskoTheBeAsT.Identity.Dapper/blob/main/samples/OracleConsoleApp/PrepareOracleDb.txt) — Oracle prep notes
 - [`db/`](https://github.com/AdaskoTheBeAsT/AdaskoTheBeAsT.Identity.Dapper/tree/main/db) — provider schema scripts and SQL Server schema projects
 
-## Upgrading generated stores to 5.0.0
+## Upgrading to 5.2.0
 
-Version 5.0.0 is a breaking release. See the [migration guide](https://github.com/AdaskoTheBeAsT/AdaskoTheBeAsT.Identity.Dapper/blob/main/MIGRATION.md) and [changelog](https://github.com/AdaskoTheBeAsT/AdaskoTheBeAsT.Identity.Dapper/blob/main/CHANGELOG.md).
-
-- Upgrade the core runtime and provider package together, then rebuild the consuming project to regenerate its stores and SQL. Do not deploy old generated code with the new runtime.
-- User and role SQL now implement `IIdentityUserConcurrencySql` and `IIdentityRoleConcurrencySql`. Token SQL implements `IIdentityUserTokenConcurrencySql`. Legacy SQL is rejected with regeneration guidance rather than silently performing unsafe writes.
-- Do not change `ConcurrencyStamp` before calling `UpdateAsync`. The store compares the loaded stamp, rotates it only after success, and returns `ConcurrencyFailure` for stale or deleted rows. Reload before retrying.
-- Database `NULL` values must survive materialization, including Identity's constructor-generated stamps. Store queries preserve those nulls without changing global Dapper settings.
-- SQL Server database-generated IDs use the column's default, including `NEWSEQUENTIALID()` for GUID schemas. String-key tables need an ID default or `[InsertOwnId]` with an application-supplied ID.
-- `[InsertOwnId]` and mapped properties are inherited from application base classes. Unrelated competing Identity entity types produce a diagnostic rather than an arbitrary store.
+Upgrade the core runtime and provider package together and rebuild to regenerate the stores. Existing Identity tables do not need a schema migration for 5.2.0 unless you opt into additional persistence. Review the [5.2.0 migration steps](MIGRATION.md#migrating-from-5x-to-520) for compiler, Oracle, and example API changes, or start with the [4.x migration](MIGRATION.md#migrating-from-4x-to-500) if you are upgrading from 4.x. See the [changelog](CHANGELOG.md) for release details.
 
 ### Example API notes and limitations
 
@@ -292,7 +287,7 @@ Generator tests compile `string`, `int`, `long`, and GUID keys, both normalized-
 
 ### Prerequisites
 
-- .NET SDK `11.0.100` (pinned in `global.json`, plus `.NET 10` targeting pack / runtime when running `net10.0` multi-target checks)
+- .NET 11 SDK (`11.0.100` or later), plus the .NET 10 targeting pack and runtime for `net10.0` checks. `global.json` selects the test runner, not an SDK version.
 - Docker Desktop / Docker Engine (or Windows SQL Server LocalDB for SQL Server JWT store integration tests)
 - PowerShell 7+ for `clean.ps1` and `eng/package-smoke.ps1`
 - Visual Studio + SSDT if you need to edit SQL Server `.sqlproj` database projects
@@ -354,7 +349,7 @@ pwsh ./eng/package-smoke.ps1
 pwsh ./clean.ps1
 ```
 
-The relational JWT test project runs SQLite and verifies all migration scripts by default. Set `IDENTITY_JWT_TEST_CONTAINERS=1` with a Linux Docker engine to also run PostgreSQL, Oracle, and both MySQL driver integration tests:
+The relational integration project runs the SQLite JWT and user-data tests and verifies JWT migration scripts by default. Set `IDENTITY_JWT_TEST_CONTAINERS=1` with a Linux Docker engine to also run PostgreSQL, Oracle, and both MySQL driver JWT integration tests:
 
 ```bash
 IDENTITY_JWT_TEST_CONTAINERS=1 dotnet test --project test/integ/AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Relational.IntegrationTest/AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Relational.IntegrationTest.csproj
@@ -373,6 +368,7 @@ src/
   AdaskoTheBeAsT.Identity.Dapper.Sqlite/               SQLite source generator package
   AdaskoTheBeAsT.Identity.Dapper.AspNetCore/           ASP.NET Core Minimal API JWT, MFA, refresh & revocation package
   AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer/ SQL Server Dapper stores for JWT refresh, MFA & revocation
+  AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Sqlite/    SQLite JWT persistence, user profiles, and private folders
   AdaskoTheBeAsT.Identity.Dapper.WebApi/               runnable example app
 
 db/        schema scripts and SQL Server schema projects (including db/SqlServer/IdentityJwt)

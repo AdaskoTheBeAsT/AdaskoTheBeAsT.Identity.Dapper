@@ -17,7 +17,7 @@
     <PackageReference Include="Dapper.SqlBuilder" Version="2.1.100" />
     <PackageReference Include="dbup-oracle" Version="6.2.0" />
     <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.26.401" />
-    <PackageReference Include="Testcontainers.Oracle" Version="4.16.0" />
+    <PackageReference Include="Testcontainers.Oracle" Version="4.17.0" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">

@@ -5,6 +5,6 @@
   </PropertyGroup>
   <Import Project="..\AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Relational\RelationalProvider.props" />
   <ItemGroup>
-    <PackageReference Include="MySql.Data" Version="26.10.0" />
+    <PackageReference Include="MySql.Data" Version="[26.10.0,27.0.0)" />
   </ItemGroup>
 </Project>

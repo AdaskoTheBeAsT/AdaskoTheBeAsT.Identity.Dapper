@@ -12,7 +12,7 @@ From the repository root:
 dotnet run --project samples/JwtSpa/Api/JwtSpa.Api.csproj -f net11.0 --no-launch-profile -- --environment Development
 ```
 
-The API listens only at `http://127.0.0.1:5080`. It creates both schemas and generates local signing and token-hash keys at startup. Restarting it clears all accounts and sessions. To try MFA enrollment at first sign-in instead of opting in after sign-in, append `--Sample:RequireMfa=true` to the command.
+The API listens only at `http://127.0.0.1:5080`. It creates the SQLite schemas and generates local signing and token-hash keys at startup. Restarting it clears all accounts, sessions, profiles, and folders. To try MFA enrollment at first sign-in instead of opting in after sign-in, append `--Sample:RequireMfa=true` to the command.
 
 ## Start a frontend
 
@@ -37,11 +37,32 @@ Both dev servers proxy `/api/*` to the loopback API. Open either URL, then:
 
 Run `npm run build` from `samples/JwtSpa` to build both frontends.
 
+## Try the profile and folder API
+
+These features are available through the sample API, not the Angular or React screens. Register and log in using `/api/auth`, then send `Authorization: Bearer <accessToken>` with each request to `/api/me`. Send bodies as `application/json`.
+
+| Method and path (relative to `/api/me`) | Body or behavior |
+| --- | --- |
+| `GET /profile` | Returns the profile, stored schema version, and revision, or `404` if not created. |
+| `PUT /profile` | `{"profile":{"displayName":"Ada","preferences":{"locale":"en-GB","notifications":{"productUpdates":false}}},"expectedRevision":null}`. Use the returned `revision` as `expectedRevision` on subsequent edits; stale saves return `409`. |
+| `GET /notes` | Lists linkable demo notes, including a private note for the signed-in account. |
+| `POST /folders` | `{"name":"Reading list","parentFolderId":null}`. Returns `201` with the new `folderId`. Set `parentFolderId` to nest a folder. |
+| `GET /folders` or `GET /folders/{folderId}` | Lists the root, or a selected folder's child folders and available shortcuts. |
+| `PUT /folders/{folderId}/name` | `{"name":"New name"}` |
+| `PUT /folders/{folderId}/parent` | `{"parentFolderId":null}` moves to the root; a folder ID moves it below that folder. |
+| `POST /folders/{folderId}/items` | `{"entityKind":"note","entityKey":"welcome"}` adds a shortcut. |
+| `POST /folders/{folderId}/items/unlink` | The same entity reference removes only that shortcut. |
+| `DELETE /folders/{folderId}/items` | Clears all shortcuts from the folder, including ones you can no longer open. |
+| `DELETE /folders/{folderId}` | Deletes an empty folder. |
+
+A second account cannot browse your folder or link your private note. Repeating the same link, attempting a circular move, or deleting a non-empty folder returns `409`.
+
 ## Read the code
 
 | File | What to look for |
 | --- | --- |
 | [API startup](Api/Program.cs) | Identity registration, SQLite setup, JWT issuer, registration, MFA and step-up policy |
+| [Profile and folder endpoints](Api/SampleUserDataEndpoints.cs) | Bearer-protected access to the signed-in user's data |
 | [Shared client](shared/auth.ts) | Login response branches, API errors, memory-only state, refresh guard, revocation |
 | [Angular component](angular/main.ts) and [template](angular/app.html) | Signals, template-driven forms, and conditional screens |
 | [React component](react/main.tsx) | Controlled forms, `useSyncExternalStore`, and event-driven transitions |

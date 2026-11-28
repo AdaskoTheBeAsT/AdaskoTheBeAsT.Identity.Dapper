@@ -161,6 +161,7 @@
   <Folder Name="/test/unit/">
     <Project Path="test/unit/AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Test/AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Test.csproj" />
     <Project Path="test/unit/AdaskoTheBeAsT.Identity.Dapper.MySql.Test/AdaskoTheBeAsT.Identity.Dapper.MySql.Test.csproj" />
+    <Project Path="test/unit/AdaskoTheBeAsT.Identity.Dapper.MySqlConnector.Test/AdaskoTheBeAsT.Identity.Dapper.MySqlConnector.Test.csproj" />
     <Project Path="test/unit/AdaskoTheBeAsT.Identity.Dapper.Oracle.Test/AdaskoTheBeAsT.Identity.Dapper.Oracle.Test.csproj" />
     <Project Path="test/unit/AdaskoTheBeAsT.Identity.Dapper.PostgreSql.Test/AdaskoTheBeAsT.Identity.Dapper.PostgreSql.Test.csproj" />
     <Project Path="test/unit/AdaskoTheBeAsT.Identity.Dapper.Sqlite.Test/AdaskoTheBeAsT.Identity.Dapper.Sqlite.Test.csproj" />

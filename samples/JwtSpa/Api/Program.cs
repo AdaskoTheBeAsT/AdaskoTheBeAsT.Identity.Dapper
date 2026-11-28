@@ -6,6 +6,8 @@ using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Endpoints;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Options;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Sqlite.DependencyInjection;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Sqlite.Schema;
+using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Sqlite.UserData;
+using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.UserData;
 using AdaskoTheBeAsT.Identity.Dapper.Sqlite;
 using Dapper;
 using JwtSpa.Api;
@@ -31,8 +33,13 @@ using var script = typeof(ApplicationUser).Assembly.GetManifestResourceStream("I
 using var reader = new StreamReader(script);
 await keeper.ExecuteAsync(await reader.ReadToEndAsync().ConfigureAwait(false)).ConfigureAwait(false);
 await SqliteJwtSchemaHelper.EnsureSchemaAndTablesAsync(new() { ConnectionString = connectionString }).ConfigureAwait(false);
+await SqliteUserDataSchema.ApplyProfilesAsync(keeper).ConfigureAwait(false);
+await SqliteUserDataSchema.ApplyFoldersAsync(keeper).ConfigureAwait(false);
 
 builder.Services.AddSingleton<IIdentityDbConnectionProvider<SqliteConnection>>(new SampleConnectionProvider(connectionString));
+builder.Services.AddSqliteUserProfiles<Guid, SampleUserProfile>(SampleUserProfile.IsValid);
+builder.Services.AddSqliteUserFolders<Guid>();
+builder.Services.AddSingleton<IFolderEntityResolver<Guid>, SampleNoteResolver>();
 builder.Services.AddIdentityCore<ApplicationUser>(options => options.User.RequireUniqueEmail = true)
     .AddRoles<ApplicationRole>()
     .AddUserStore<ApplicationUserStore>()
@@ -70,6 +77,7 @@ var app = builder.Build();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapGroup("/api/auth").MapIdentityJwtApi<ApplicationUser>(options => options.EnableRegistration = true);
+app.MapGroup("/api/me").MapSampleUserData();
 app.MapGet("/api/private", () => Results.Ok(new { Message = "The API accepted your access token." })).RequireAuthorization();
 app.MapGet("/api/step-up", () => Results.Ok(new { Message = "The API verified MFA assurance." })).RequireAuthorization("step-up");
 #pragma warning disable S1075 // The development proxies expect a fixed loopback-only endpoint.

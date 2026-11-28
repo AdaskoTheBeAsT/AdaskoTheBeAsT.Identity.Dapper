@@ -10,6 +10,8 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Generator tests and Reqnroll binding discovery load Roslyn at runtime. -->
+    <PackageReference Update="Microsoft.CodeAnalysis;Microsoft.CodeAnalysis.Common;Microsoft.CodeAnalysis.CSharp;Microsoft.CodeAnalysis.CSharp.Scripting;Microsoft.CodeAnalysis.CSharp.Workspaces;Microsoft.CodeAnalysis.Workspaces.Common"
+                      Version="5.12.0" />
     <PackageReference Update="Microsoft.CodeAnalysis.Common" ExcludeAssets="" />
     <PackageReference Update="Microsoft.CodeAnalysis.CSharp" ExcludeAssets="" />
   </ItemGroup>

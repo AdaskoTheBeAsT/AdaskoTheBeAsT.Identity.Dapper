@@ -5,9 +5,14 @@
   </PropertyGroup>
   <Import Project="..\AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Relational\RelationalProvider.props" />
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="[10.0.15,11.0.0)" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
-    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="[11.0.0,12.0.0)" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../db/SQLite/IdentityUserProfiles.sql" LogicalName="IdentityUserProfiles.sql" />
+    <EmbeddedResource Include="../../db/SQLite/IdentityUserFolders.sql" LogicalName="IdentityUserFolders.sql" />
+    <None Include="../../db/SQLite/IdentityUserProfiles.sql;../../db/SQLite/IdentityUserFolders.sql" Pack="true" PackagePath="sql/" />
   </ItemGroup>
 </Project>

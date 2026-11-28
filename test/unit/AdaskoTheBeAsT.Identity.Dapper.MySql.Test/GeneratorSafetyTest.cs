@@ -1,7 +1,13 @@
+using AdaskoTheBeAsT.Identity.Dapper.Abstractions;
 using AdaskoTheBeAsT.Identity.Dapper.Testing;
 using AwesomeAssertions;
 using Microsoft.CodeAnalysis;
 using Xunit;
+#if MYSQL_CONNECTOR
+using MySqlGenerator = Atb.MySqlConnector.SrcGen;
+#else
+using MySqlGenerator = Atb.MySql.SrcGen;
+#endif
 
 namespace AdaskoTheBeAsT.Identity.Dapper.MySql.Test;
 
@@ -49,5 +55,27 @@ public sealed class GeneratorSafetyTest : GeneratorSafetyTestBase
             .WithParameterName("keyTypeName");
     }
 
-    protected override IIncrementalGenerator CreateGenerator() => new Atb.MySql.SrcGen();
+    [Theory]
+    [InlineData("ApplicationUserOnlyStore")]
+    [InlineData("ApplicationUserStore")]
+    [InlineData("ApplicationRoleStore")]
+    public void GeneratedStoreUsesTheSelectedDriver(string storeName)
+    {
+        var (_, compilation) = GeneratorCompilation.Run(Model("Guid", ownId: false), CreateGenerator());
+        GeneratorCompilation.AssertCompiles(compilation);
+#if MYSQL_CONNECTOR
+        var connectionType = typeof(global::MySqlConnector.MySqlConnection);
+#else
+        var connectionType = typeof(global::MySql.Data.MySqlClient.MySqlConnection);
+#endif
+        var expectedConnection = compilation.GetTypeByMetadataName(connectionType.FullName!);
+        expectedConnection.Should().NotBeNull();
+        var providerDefinition = compilation.GetTypeByMetadataName(typeof(IIdentityDbConnectionProvider<>).FullName!)!;
+        var store = compilation.GetTypeByMetadataName($"Consumer.{storeName}")!;
+        var provider = store.InstanceConstructors.Should().ContainSingle().Which.Parameters.Should().ContainSingle().Which.Type;
+        SymbolEqualityComparer.Default.Equals(providerDefinition.Construct(expectedConnection), provider).Should().BeTrue();
+        SymbolEqualityComparer.Default.Equals(expectedConnection, store.BaseType!.TypeArguments.Last()).Should().BeTrue();
+    }
+
+    protected override IIncrementalGenerator CreateGenerator() => new MySqlGenerator();
 }
