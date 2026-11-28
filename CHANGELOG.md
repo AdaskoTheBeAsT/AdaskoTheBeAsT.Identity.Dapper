@@ -1,6 +1,30 @@
 # Changelog
 
-## 5.0.0 - Unreleased
+## 5.2.0 - Unreleased
+
+### Added
+
+- `AdaskoTheBeAsT.Identity.Dapper.AspNetCore` adds opt-in Minimal API JWT issuance, standalone token validation, refresh rotation with replay detection, token and session revocation, MFA (authenticator TOTP, email, SMS, and recovery codes), and claim catalogs.
+- JWT persistence packages and schema scripts cover SQL Server, PostgreSQL, SQLite, Oracle, and MySQL with either driver. They store refresh sessions, MFA challenges, revocations, and claim catalogs.
+- `AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Sqlite` adds independent opt-ins for typed, versioned JSON user profiles and private nested folders with access-checked shortcuts to app entities.
+- `AdaskoTheBeAsT.Identity.Dapper.MySqlConnector` generates stores using `MySqlConnector.MySqlConnection` and the existing MySQL schemas. Both MySQL generator packages include their respective drivers.
+- Angular and React sample apps demonstrate JWT and MFA against a local SQLite API. The sample API also exposes profile and folder examples.
+
+### Upgrade notes
+
+- The shared runtime targets `netstandard2.0`, `net10.0`, and `net11.0`; the ASP.NET Core packages target .NET 10 and .NET 11. The generators require a Roslyn 5.12 or later compiler host, supplied by the .NET 11 SDK.
+- The Oracle generator now uses `AdaskoTheBeAsT.Dapper.Oracle`. Update package references and imports in custom Oracle code.
+- The example Web API uses built-in dependency injection and the JWT package. It adds `/auth/*` and keeps the form-encoded `POST /api/token` endpoint; MFA challenges must be completed through `/auth/login/mfa`.
+- Existing Identity tables do not need a schema migration for this release. Apply the separate migrations only for the JWT or SQLite user-data stores you enable.
+
+See the [5.2.0 migration guide](MIGRATION.md#migrating-from-5x-to-520) for upgrade and rollout steps.
+
+## 5.1.0 - 2026-10-25
+
+- Fixed NuGet packaging and updated dependencies.
+- Added Oracle type mapper and shared generator configuration tests.
+
+## 5.0.0 - 2026-10-04
 
 ### Breaking changes
 
@@ -34,4 +58,4 @@
 - Expanded generator compilation, provider contract, authentication, and package-consumer tests.
 - Microsoft.Testing.Platform and provider-specific CI validation.
 
-See [MIGRATION.md](MIGRATION.md) for the 4.x to 5.0.0 upgrade steps.
+See the [4.x to 5.0.0 migration guide](MIGRATION.md#migrating-from-4x-to-500).

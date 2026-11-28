@@ -1,8 +1,12 @@
 using AdaskoTheBeAsT.Identity.Dapper.IntegrationTest.Common;
 using AdaskoTheBeAsT.Identity.Dapper.MySql.IntegrationTest;
 using AdaskoTheBeAsT.Identity.Dapper.MySql.IntegrationTest.Identity;
-using MySql.Data.MySqlClient;
 using Reqnroll;
+#if MYSQL_CONNECTOR
+using global::MySqlConnector;
+#else
+using MySql.Data.MySqlClient;
+#endif
 
 namespace AdaskoTheBeAsT.Identity.Dapper.MySql.IntegrationTest.Steps;
 

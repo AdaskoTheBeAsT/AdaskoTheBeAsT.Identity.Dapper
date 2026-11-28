@@ -14,7 +14,11 @@ public class MySqlIdentityStoreGeneratorBase
         sb.AppendLine("using AdaskoTheBeAsT.Identity.Dapper;");
         sb.AppendLine("using AdaskoTheBeAsT.Identity.Dapper.Abstractions;");
         sb.AppendLine("using Microsoft.AspNetCore.Identity;");
+#if MYSQL_CONNECTOR
+        sb.AppendLine("using global::MySqlConnector;");
+#else
         sb.AppendLine("using MySql.Data.MySqlClient;");
+#endif
         sb.AppendLine();
     }
 }

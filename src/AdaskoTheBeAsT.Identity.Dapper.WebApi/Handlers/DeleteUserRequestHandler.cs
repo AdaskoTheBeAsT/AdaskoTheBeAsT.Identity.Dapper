@@ -1,7 +1,6 @@
 using System.Threading;
 using System.Threading.Tasks;
 using AdaskoTheBeAsT.Identity.Dapper.WebApi.Identity;
-using MediatR;
 using Microsoft.AspNetCore.Identity;
 
 namespace AdaskoTheBeAsT.Identity.Dapper.WebApi.Handlers;
@@ -16,7 +15,7 @@ public class DeleteUserRequestHandler
         _userManager = userManager;
     }
 
-    public async Task<IdentityResult> Handle(DeleteUserRequest request, CancellationToken cancellationToken)
+    public async Task<IdentityResult> HandleAsync(DeleteUserRequest request, CancellationToken cancellationToken)
     {
         if (!request.UserId.HasValue)
         {

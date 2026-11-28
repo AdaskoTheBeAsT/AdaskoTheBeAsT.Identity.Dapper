@@ -4,7 +4,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AdaskoTheBeAsT.Identity.Dapper.WebApi.Identity;
-using MediatR;
 using Microsoft.AspNetCore.Identity;
 
 namespace AdaskoTheBeAsT.Identity.Dapper.WebApi.Handlers;
@@ -18,7 +17,7 @@ public class UpdateUserRequestHandler : IRequestHandler<UpdateUserRequest, Ident
         _userManager = userManager;
     }
 
-    public async Task<IdentityResult> Handle(UpdateUserRequest request, CancellationToken cancellationToken)
+    public async Task<IdentityResult> HandleAsync(UpdateUserRequest request, CancellationToken cancellationToken)
     {
         if (!request.UserId.HasValue)
         {

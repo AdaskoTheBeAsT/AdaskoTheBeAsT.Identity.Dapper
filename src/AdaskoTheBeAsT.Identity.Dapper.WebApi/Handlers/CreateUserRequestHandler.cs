@@ -2,7 +2,6 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using AdaskoTheBeAsT.Identity.Dapper.WebApi.Identity;
-using MediatR;
 using Microsoft.AspNetCore.Identity;
 
 namespace AdaskoTheBeAsT.Identity.Dapper.WebApi.Handlers;
@@ -18,7 +17,7 @@ public class CreateUserRequestHandler
         _userManager = userManager;
     }
 
-    public async Task<IdentityResult> Handle(
+    public async Task<IdentityResult> HandleAsync(
         CreateUserRequest request,
         CancellationToken cancellationToken)
     {

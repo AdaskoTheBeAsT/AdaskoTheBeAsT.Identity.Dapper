@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <JwtSchemaDialect>Oracle</JwtSchemaDialect>
+    <Description>Oracle persistence stores for ASP.NET Core Identity JWT refresh sessions, MFA, revocation, and claims.</Description>
+  </PropertyGroup>
+  <Import Project="..\AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Relational\RelationalProvider.props" />
+  <ItemGroup>
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="[23.26.401,24.0.0)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="[11.0.0,12.0.0)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="[10.0.15,11.0.0)" />
+  </ItemGroup>
+</Project>

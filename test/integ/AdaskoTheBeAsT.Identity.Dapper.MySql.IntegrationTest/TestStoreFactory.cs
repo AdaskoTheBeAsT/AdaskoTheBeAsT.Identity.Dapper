@@ -1,7 +1,11 @@
 using AdaskoTheBeAsT.Identity.Dapper.Abstractions;
 using AdaskoTheBeAsT.Identity.Dapper.MySql.IntegrationTest.Identity;
 using AdaskoTheBeAsT.Identity.Dapper.MySql.IntegrationTest.TestCollections;
+#if MYSQL_CONNECTOR
+using global::MySqlConnector;
+#else
 using MySql.Data.MySqlClient;
+#endif
 
 namespace AdaskoTheBeAsT.Identity.Dapper.MySql.IntegrationTest;
 

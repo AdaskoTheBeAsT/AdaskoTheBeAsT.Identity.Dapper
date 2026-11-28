@@ -1,26 +1,12 @@
 using AdaskoTheBeAsT.Identity.Dapper.IntegrationTest.Common;
 using AdaskoTheBeAsT.Identity.Dapper.MySql.IntegrationTest;
 using AdaskoTheBeAsT.Identity.Dapper.MySql.IntegrationTest.Identity;
-using MySql.Data.MySqlClient;
 using Reqnroll;
-using MySqlUserOnlyStoreBase =
-    AdaskoTheBeAsT.Identity.Dapper.DapperUserOnlyStoreBase<
-        AdaskoTheBeAsT.Identity.Dapper.MySql.IntegrationTest.Identity.ApplicationUser,
-        System.Guid,
-        AdaskoTheBeAsT.Identity.Dapper.MySql.IntegrationTest.Identity.ApplicationUserClaim,
-        AdaskoTheBeAsT.Identity.Dapper.MySql.IntegrationTest.Identity.ApplicationUserLogin,
-        AdaskoTheBeAsT.Identity.Dapper.MySql.IntegrationTest.Identity.ApplicationUserToken,
-        MySql.Data.MySqlClient.MySqlConnection>;
-using MySqlUserStoreBase =
-    AdaskoTheBeAsT.Identity.Dapper.DapperUserStoreBase<
-        AdaskoTheBeAsT.Identity.Dapper.MySql.IntegrationTest.Identity.ApplicationUser,
-        AdaskoTheBeAsT.Identity.Dapper.MySql.IntegrationTest.Identity.ApplicationRole,
-        System.Guid,
-        AdaskoTheBeAsT.Identity.Dapper.MySql.IntegrationTest.Identity.ApplicationUserClaim,
-        AdaskoTheBeAsT.Identity.Dapper.MySql.IntegrationTest.Identity.ApplicationUserRole,
-        AdaskoTheBeAsT.Identity.Dapper.MySql.IntegrationTest.Identity.ApplicationUserLogin,
-        AdaskoTheBeAsT.Identity.Dapper.MySql.IntegrationTest.Identity.ApplicationUserToken,
-        MySql.Data.MySqlClient.MySqlConnection>;
+#if MYSQL_CONNECTOR
+using global::MySqlConnector;
+#else
+using MySql.Data.MySqlClient;
+#endif
 
 namespace AdaskoTheBeAsT.Identity.Dapper.MySql.IntegrationTest.Steps;
 
@@ -143,7 +129,7 @@ public sealed class WithoutNormalizedAspNetIdentityGuidUserStoreStepDefinitions
         AssertLastVerifiedMethod(methodName);
     }
 
-    protected override MySqlUserOnlyStoreBase CreateUserStoreInstance() => CreateUserStore();
+    protected override ApplicationUserStore CreateUserStoreInstance() => TestStoreFactory.CreateUserStore();
 
-    protected override MySqlUserStoreBase CreateRoleCapableUserStoreInstance() => CreateUserStore();
+    protected override ApplicationUserStore CreateRoleCapableUserStoreInstance() => TestStoreFactory.CreateUserStore();
 }

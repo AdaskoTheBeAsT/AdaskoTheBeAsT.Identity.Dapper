@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <EmitCompilerGeneratedFiles>false</EmitCompilerGeneratedFiles>
@@ -10,12 +10,21 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Dapper" Version="2.1.89" />
-    <PackageReference Include="Dapper.SqlBuilder" Version="2.1.89" />
+    <PackageReference Include="Dapper" Version="2.1.100" />
+    <PackageReference Include="Dapper.SqlBuilder" Version="2.1.100" />
     <PackageReference Include="dbup-mysql" Version="6.1.0" />
-    <PackageReference Include="Microsoft.Extensions.Identity.Stores" Version="10.0.13" PrivateAssets="all" />
     <PackageReference Include="MySql.Data" Version="26.10.0" />
-    <PackageReference Include="Testcontainers.MySql" Version="4.16.0" />
+    <!-- DbUp's transitive minimum (2.3.5) is vulnerable; use the same version as the MySqlConnector tests. -->
+    <PackageReference Include="MySqlConnector" Version="3.0.0" />
+    <PackageReference Include="Testcontainers.MySql" Version="4.17.0" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="Microsoft.Extensions.Identity.Stores" Version="10.0.15" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <PackageReference Include="Microsoft.Extensions.Identity.Stores" Version="11.0.0" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
