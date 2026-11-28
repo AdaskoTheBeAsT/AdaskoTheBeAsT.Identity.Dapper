@@ -31,7 +31,9 @@ public sealed class Program
     {
     }
 
+#pragma warning disable CC0061 // C# requires the entry point to be named Main.
     public static Task Main(string[] args)
+#pragma warning restore CC0061
     {
         var builder = WebApplication.CreateBuilder(args);
         ConfigureServices(builder);
@@ -148,7 +150,7 @@ public sealed class Program
 
     private static void ConfigureIdentityJwt(
         IdentityJwtOptions options,
-        IConfiguration configuration,
+        ConfigurationManager configuration,
         TokenServiceOptions tokenServiceOptions,
         string derivedTokenHashKey)
     {

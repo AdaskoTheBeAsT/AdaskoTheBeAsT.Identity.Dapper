@@ -290,7 +290,7 @@ public sealed class StoreImplementationTests
         resends.Count(won => won).Should().Be(1);
         var winner = Array.IndexOf(resends, value: true);
         var current = await first.FindAsync(record.TokenHash, nowAfterCooldown, ct);
-        current!.OtpCodeHash.Should().Be($"otp-{winner}");
+        current!.OtpCodeHash.Should().Be(string.Create(CultureInfo.InvariantCulture, $"otp-{winner}"));
         current.ResendCount.Should().Be(1);
 
         var attempts = await RunConcurrentOperationsAsync(

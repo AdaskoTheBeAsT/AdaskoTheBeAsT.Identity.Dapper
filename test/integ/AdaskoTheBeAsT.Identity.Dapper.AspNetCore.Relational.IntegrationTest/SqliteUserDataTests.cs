@@ -20,7 +20,7 @@ public sealed class SqliteUserDataTests
         using var database = new UserDataDatabase();
         await database.SetUpAsync(ct);
         await using var services = database.BuildServices();
-        using var scope = services.CreateScope();
+        await using var scope = services.CreateAsyncScope();
         var profiles = scope.ServiceProvider.GetRequiredService<IUserProfileStore<Guid, TestProfile>>();
         var initial = new TestProfile("Ada", new ProfilePreferences("en-GB", Notify: true));
 
@@ -55,7 +55,7 @@ public sealed class SqliteUserDataTests
         using var database = new UserDataDatabase();
         await database.SetUpAsync(ct);
         await using var oldServices = database.BuildServices();
-        using var oldScope = oldServices.CreateScope();
+        await using var oldScope = oldServices.CreateAsyncScope();
         var oldStore = oldScope.ServiceProvider.GetRequiredService<IUserProfileStore<Guid, TestProfile>>();
         var original = new TestProfile("Ada", new ProfilePreferences("en-GB", Notify: true));
         var oldProfile = (await oldStore.SaveAsync(database.Ada, original, expectedRevision: null, ct)).Profile.Should().BeOfType<UserProfile<TestProfile>>().Which;
@@ -67,7 +67,7 @@ public sealed class SqliteUserDataTests
                 version.Should().Be(1);
                 return new TestProfile(json.GetProperty("Name").GetString()!, new ProfilePreferences("fr-FR", Notify: false));
             });
-        using var newScope = newServices.CreateScope();
+        await using var newScope = newServices.CreateAsyncScope();
         var newStore = newScope.ServiceProvider.GetRequiredService<IUserProfileStore<Guid, TestProfile>>();
         var read = (await newStore.GetAsync(database.Ada, ct)).Should().BeOfType<UserProfile<TestProfile>>().Which;
         read.Revision.Should().Be(oldProfile.Revision);
@@ -78,7 +78,7 @@ public sealed class SqliteUserDataTests
         upgraded.SchemaVersion.Should().Be(2);
         (await newStore.GetAsync(database.Ada, ct)).Should().Be(upgraded);
         (await oldStore.SaveAsync(database.Ada, original, upgraded.Revision, ct)).Status.Should().Be(UserDataStatus.Conflict);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => oldStore.GetAsync(database.Ada, ct));
+        await FluentActions.Awaiting(() => oldStore.GetAsync(database.Ada, ct)).Should().ThrowExactlyAsync<InvalidOperationException>();
     }
 
     [Fact]
@@ -88,15 +88,15 @@ public sealed class SqliteUserDataTests
         using var database = new UserDataDatabase();
         await database.SetUpAsync(ct);
         await using var services = database.BuildServices();
-        using var scope = services.CreateScope();
+        await using var scope = services.CreateAsyncScope();
         var folders = scope.ServiceProvider.GetRequiredService<IUserFolderStore<Guid>>();
         var ada = database.Ada;
         var grace = database.Grace;
-        var rootA = Assert.IsType<Guid>((await folders.CreateAsync(ada, parentFolderId: null, "A", ct)).FolderId);
-        var rootB = Assert.IsType<Guid>((await folders.CreateAsync(ada, parentFolderId: null, "B", ct)).FolderId);
-        var foreign = Assert.IsType<Guid>((await folders.CreateAsync(grace, parentFolderId: null, "Grace", ct)).FolderId);
-        var child = Assert.IsType<Guid>((await folders.CreateAsync(ada, rootA, "child", ct)).FolderId);
-        var grandchild = Assert.IsType<Guid>((await folders.CreateAsync(ada, child, "grandchild", ct)).FolderId);
+        var rootA = AssertCreated(await folders.CreateAsync(ada, parentFolderId: null, "A", ct));
+        var rootB = AssertCreated(await folders.CreateAsync(ada, parentFolderId: null, "B", ct));
+        var foreign = AssertCreated(await folders.CreateAsync(grace, parentFolderId: null, "Grace", ct));
+        var child = AssertCreated(await folders.CreateAsync(ada, rootA, "child", ct));
+        var grandchild = AssertCreated(await folders.CreateAsync(ada, child, "grandchild", ct));
 
         (await folders.ListAsync(grace, rootA, ct)).Should().BeNull();
         (await folders.CreateAsync(ada, foreign, "foreign child", ct)).Status.Should().Be(UserDataStatus.NotFound);
@@ -132,13 +132,13 @@ public sealed class SqliteUserDataTests
         await database.SetUpAsync(ct);
         var resolver = new NoteResolver(database.Ada);
         await using var services = database.BuildServices(resolver);
-        using var scope = services.CreateScope();
+        await using var scope = services.CreateAsyncScope();
         var folders = scope.ServiceProvider.GetRequiredService<IUserFolderStore<Guid>>();
         var ada = database.Ada;
         var grace = database.Grace;
-        var primary = Assert.IsType<Guid>((await folders.CreateAsync(ada, parentFolderId: null, "Primary", ct)).FolderId);
-        var secondary = Assert.IsType<Guid>((await folders.CreateAsync(ada, parentFolderId: null, "Secondary", ct)).FolderId);
-        var foreign = Assert.IsType<Guid>((await folders.CreateAsync(grace, parentFolderId: null, "Grace", ct)).FolderId);
+        var primary = AssertCreated(await folders.CreateAsync(ada, parentFolderId: null, "Primary", ct));
+        var secondary = AssertCreated(await folders.CreateAsync(ada, parentFolderId: null, "Secondary", ct));
+        var foreign = AssertCreated(await folders.CreateAsync(grace, parentFolderId: null, "Grace", ct));
         var note = new EntityReference("note", "private");
 
         (await folders.LinkAsync(ada, primary, new("unknown", "private"), ct)).Should().Be(UserDataStatus.NotFound);
@@ -171,15 +171,15 @@ public sealed class SqliteUserDataTests
         using var database = new UserDataDatabase();
         await database.SetUpAsync(ct);
         await using var services = database.BuildServices(new NoteResolver(database.Ada));
-        using var scope = services.CreateScope();
+        await using var scope = services.CreateAsyncScope();
         var profiles = scope.ServiceProvider.GetRequiredService<IUserProfileStore<Guid, TestProfile>>();
         var folders = scope.ServiceProvider.GetRequiredService<IUserFolderStore<Guid>>();
         var ada = database.Ada;
         var grace = database.Grace;
         var profile = new TestProfile("Ada", new ProfilePreferences("en-GB", Notify: true));
         (await profiles.SaveAsync(ada, profile, expectedRevision: null, ct)).Status.Should().Be(UserDataStatus.Success);
-        var root = Assert.IsType<Guid>((await folders.CreateAsync(ada, parentFolderId: null, "root", ct)).FolderId);
-        var child = Assert.IsType<Guid>((await folders.CreateAsync(ada, root, "child", ct)).FolderId);
+        var root = AssertCreated(await folders.CreateAsync(ada, parentFolderId: null, "root", ct));
+        var child = AssertCreated(await folders.CreateAsync(ada, root, "child", ct));
         (await folders.LinkAsync(ada, child, new("note", "private"), ct)).Should().Be(UserDataStatus.Success);
         (await folders.CreateAsync(grace, parentFolderId: null, "unrelated", ct)).Status.Should().Be(UserDataStatus.Success);
 
@@ -222,7 +222,7 @@ public sealed class SqliteUserDataTests
         collection.AddSqliteUserProfiles<TKey, TestProfile>(static _ => true);
         collection.AddSqliteUserFolders<TKey>();
         await using var services = collection.BuildServiceProvider();
-        using var scope = services.CreateScope();
+        await using var scope = services.CreateAsyncScope();
         var profiles = scope.ServiceProvider.GetRequiredService<IUserProfileStore<TKey, TestProfile>>();
         var folders = scope.ServiceProvider.GetRequiredService<IUserFolderStore<TKey>>();
         var profile = new TestProfile("Ada", new ProfilePreferences("en-GB", Notify: true));
@@ -230,6 +230,13 @@ public sealed class SqliteUserDataTests
         ((await profiles.GetAsync(key, cancellationToken))?.Profile).Should().Be(profile);
         (await folders.CreateAsync(key, parentFolderId: null, "Root", cancellationToken)).Status.Should().Be(UserDataStatus.Success);
         (await folders.ListAsync(key, folderId: null, cancellationToken))!.Folders.Should().ContainSingle();
+    }
+
+    private static Guid AssertCreated(FolderCreationResult result)
+    {
+        result.Status.Should().Be(UserDataStatus.Success);
+        result.FolderId.Should().NotBeNull();
+        return result.FolderId.Value;
     }
 
     private sealed record TestProfile(string Name, ProfilePreferences Preferences);

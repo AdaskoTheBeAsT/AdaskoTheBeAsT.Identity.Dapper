@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Cryptography;
@@ -116,7 +117,8 @@ public sealed class JwtConfigurationEdgeCaseTests
         options.SigningKeys.Add(key);
         var validator = new IdentityJwtValidationOptionsValidator();
 
-        validator.Validate(name: null, options).Failures.Should().ContainSingle().Which.Should().Contain($"{minimum} UTF-8 bytes");
+        validator.Validate(name: null, options).Failures.Should().ContainSingle().Which.Should()
+            .Contain(string.Create(CultureInfo.InvariantCulture, $"{minimum} UTF-8 bytes"));
         key.SymmetricKey += 'é';
         validator.Validate(name: null, options).Succeeded.Should().BeTrue();
 
