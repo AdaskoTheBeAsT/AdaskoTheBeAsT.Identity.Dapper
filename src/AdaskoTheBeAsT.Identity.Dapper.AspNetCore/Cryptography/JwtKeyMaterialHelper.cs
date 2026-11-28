@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Options;
@@ -61,7 +62,7 @@ internal static class JwtKeyMaterialHelper
         if (keyBytes.Length < minBytes)
         {
             throw new InvalidOperationException(
-                $"JWT key '{descriptor.Kid}' using '{descriptor.Algorithm}' requires at least {minBytes} UTF-8 bytes.");
+                string.Create(CultureInfo.InvariantCulture, $"JWT key '{descriptor.Kid}' using '{descriptor.Algorithm}' requires at least {minBytes} UTF-8 bytes."));
         }
 
         var key = new SymmetricSecurityKey(keyBytes) { KeyId = descriptor.Kid };
@@ -86,7 +87,7 @@ internal static class JwtKeyMaterialHelper
             if (ecdsa.KeySize != expectedKeySizeBits)
             {
                 throw new InvalidOperationException(
-                    $"JWT key '{descriptor.Kid}' using '{descriptor.Algorithm}' requires a {expectedKeySizeBits}-bit EC curve.");
+                    string.Create(CultureInfo.InvariantCulture, $"JWT key '{descriptor.Kid}' using '{descriptor.Algorithm}' requires a {expectedKeySizeBits}-bit EC curve."));
             }
 
             if (requirePrivateKey)

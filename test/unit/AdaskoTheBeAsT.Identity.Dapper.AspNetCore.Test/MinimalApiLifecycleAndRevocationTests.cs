@@ -16,6 +16,8 @@ namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Test;
 
 public sealed class MinimalApiLifecycleAndRevocationTests
 {
+    private static readonly string[] Roles = ["Admin"];
+
     [Fact]
     public async Task PasswordLoginIssuesJwtAndRefreshPreservesSubAcrossRenameAsync()
     {
@@ -58,7 +60,7 @@ public sealed class MinimalApiLifecycleAndRevocationTests
         var loginB = await LoginAsync(harness.Client, "locked-user", "Secret123!", ct);
         var loginC = await LoginAsync(harness.Client, "deleted-user", "Secret123!", ct);
 
-        using (var scope = harness.Services.CreateScope())
+        await using (var scope = harness.Services.CreateAsyncScope())
         {
             var manager = scope.ServiceProvider.GetRequiredService<UserManager<TestUser>>();
             await manager.UpdateSecurityStampAsync(userA);
@@ -201,7 +203,7 @@ public sealed class MinimalApiLifecycleAndRevocationTests
                     userName = "registered-user",
                     email = "registered@example.test",
                     password = "Secret123!",
-                    roles = new[] { "Admin" },
+                    roles = Roles,
                     isAdmin = true,
                 },
                 ct))

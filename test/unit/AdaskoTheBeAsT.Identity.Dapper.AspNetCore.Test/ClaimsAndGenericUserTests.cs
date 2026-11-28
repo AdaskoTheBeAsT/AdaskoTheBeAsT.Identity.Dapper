@@ -53,7 +53,7 @@ public sealed class ClaimsAndGenericUserTests
         storeMock.Setup(s => s.Dispose());
 
         using var manager = CreateUserManager(storeMock.Object);
-        using var sp = new ServiceCollection().BuildServiceProvider();
+        await using var sp = new ServiceCollection().BuildServiceProvider();
         var provider = new DefaultJwtClaimsProvider<TestIdentityUser<int>>(manager, sp);
 
         var claims = await provider.GetClaimsAsync(user, TestContext.Current.CancellationToken);
@@ -92,7 +92,7 @@ public sealed class ClaimsAndGenericUserTests
                 Task.FromResult<IReadOnlyList<Claim>>([new Claim("org_unit", $"unit:{u.UserName}")]));
 
         await using var sp = services.BuildServiceProvider();
-        using var scope = sp.CreateScope();
+        await using var scope = sp.CreateAsyncScope();
         var provider = scope.ServiceProvider.GetRequiredService<IJwtClaimsProvider<TestUser>>();
         var claims = await provider.GetClaimsAsync(user, TestContext.Current.CancellationToken);
 
@@ -178,7 +178,7 @@ public sealed class ClaimsAndGenericUserTests
         });
 
         await using var sp = services.BuildServiceProvider();
-        using var scope = sp.CreateScope();
+        await using var scope = sp.CreateAsyncScope();
         var authService = scope.ServiceProvider.GetRequiredService<IIdentityJwtAuthenticationService<InsertOwnIdGuidTestUser>>();
         var result = await authService.RegisterAsync(
             new JwtRegisterRequest
@@ -199,8 +199,9 @@ public sealed class ClaimsAndGenericUserTests
     private static Mock<IUserPasswordStore<InsertOwnIdGuidTestUser>> CreateInsertOwnIdMockStore(
         Action<InsertOwnIdGuidTestUser> onCreated)
     {
-        var storeMock = new Mock<IUserPasswordStore<InsertOwnIdGuidTestUser>>(MockBehavior.Loose);
+        var storeMock = new Mock<IUserPasswordStore<InsertOwnIdGuidTestUser>>(MockBehavior.Strict);
         var emailStoreMock = storeMock.As<IUserEmailStore<InsertOwnIdGuidTestUser>>();
+        storeMock.Setup(s => s.Dispose());
         storeMock
             .Setup(s => s.SetUserNameAsync(It.IsAny<InsertOwnIdGuidTestUser>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .Callback<InsertOwnIdGuidTestUser, string?, CancellationToken>((u, name, _) => u.UserName = name)
@@ -208,6 +209,20 @@ public sealed class ClaimsAndGenericUserTests
         storeMock
             .Setup(s => s.GetUserNameAsync(It.IsAny<InsertOwnIdGuidTestUser>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((InsertOwnIdGuidTestUser u, CancellationToken _) => u.UserName);
+        storeMock
+            .Setup(s => s.FindByNameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((InsertOwnIdGuidTestUser?)null);
+        storeMock
+            .Setup(s => s.SetNormalizedUserNameAsync(It.IsAny<InsertOwnIdGuidTestUser>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Callback<InsertOwnIdGuidTestUser, string?, CancellationToken>((u, name, _) => u.NormalizedUserName = name)
+            .Returns(Task.CompletedTask);
+        storeMock
+            .Setup(s => s.UpdateAsync(It.IsAny<InsertOwnIdGuidTestUser>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(IdentityResult.Success);
+        storeMock
+            .Setup(s => s.SetPasswordHashAsync(It.IsAny<InsertOwnIdGuidTestUser>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Callback<InsertOwnIdGuidTestUser, string?, CancellationToken>((u, hash, _) => u.PasswordHash = hash)
+            .Returns(Task.CompletedTask);
         emailStoreMock
             .Setup(s => s.SetEmailAsync(It.IsAny<InsertOwnIdGuidTestUser>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .Callback<InsertOwnIdGuidTestUser, string?, CancellationToken>((u, email, _) => u.Email = email)
@@ -215,6 +230,14 @@ public sealed class ClaimsAndGenericUserTests
         emailStoreMock
             .Setup(s => s.GetEmailAsync(It.IsAny<InsertOwnIdGuidTestUser>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((InsertOwnIdGuidTestUser u, CancellationToken _) => u.Email);
+        emailStoreMock
+            .Setup(s => s.SetEmailConfirmedAsync(It.IsAny<InsertOwnIdGuidTestUser>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .Callback<InsertOwnIdGuidTestUser, bool, CancellationToken>((u, confirmed, _) => u.EmailConfirmed = confirmed)
+            .Returns(Task.CompletedTask);
+        emailStoreMock
+            .Setup(s => s.SetNormalizedEmailAsync(It.IsAny<InsertOwnIdGuidTestUser>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Callback<InsertOwnIdGuidTestUser, string?, CancellationToken>((u, email, _) => u.NormalizedEmail = email)
+            .Returns(Task.CompletedTask);
         storeMock
             .Setup(s => s.CreateAsync(It.IsAny<InsertOwnIdGuidTestUser>(), It.IsAny<CancellationToken>()))
             .Callback<InsertOwnIdGuidTestUser, CancellationToken>((u, _) => onCreated?.Invoke(u))

@@ -84,12 +84,12 @@ public sealed class ClaimKindsAndTransformationTests
                 "ui:nav:billing",
                 ClaimValueTypes.Boolean,
                 "Billing Nav",
-                null,
-                true),
+                Description: null,
+                IsActive: true),
             ct);
 
         var user = await harness.SeedUserAsync("role-filter-user", "Strong!Pass123");
-        using (var scope = harness.Services.CreateScope())
+        await using (var scope = harness.Services.CreateAsyncScope())
         {
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<TestUser>>();
             await userManager.AddToRoleAsync(user, "Manager");
@@ -328,10 +328,10 @@ public sealed class ClaimKindsAndTransformationTests
         var app = builder.Build();
         var inMemoryCatalog = (InMemoryJwtClaimCatalogStore)app.Services.GetRequiredService<IJwtClaimCatalogStore>();
         await inMemoryCatalog.UpsertClaimDefinitionAsync(
-            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.BackendClaim, "api:invoices:export", ClaimValueTypes.Boolean, "Export Invoices", null, true),
+            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.BackendClaim, "api:invoices:export", ClaimValueTypes.Boolean, "Export Invoices", Description: null, IsActive: true),
             ct);
         await inMemoryCatalog.UpsertClaimDefinitionAsync(
-            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.DataClaim, "data:tenant_id", ClaimValueTypes.Integer32, "Tenant Id", null, true),
+            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.DataClaim, "data:tenant_id", ClaimValueTypes.Integer32, "Tenant Id", Description: null, IsActive: true),
             ct);
         inMemoryCatalog.SetUserClaims(
             "u-standalone",
@@ -378,25 +378,25 @@ public sealed class ClaimKindsAndTransformationTests
     private static async Task SeedSampleCatalogDefinitionsAsync(IJwtClaimCatalogStore catalog, CancellationToken ct)
     {
         await catalog.UpsertClaimDefinitionAsync(
-            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.FrontendClaim, "ui:reports:view", ClaimValueTypes.Boolean, "View Reports", null, true),
+            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.FrontendClaim, "ui:reports:view", ClaimValueTypes.Boolean, "View Reports", Description: null, IsActive: true),
             ct);
         await catalog.UpsertClaimDefinitionAsync(
-            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.BackendClaim, "api:reports:approve", ClaimValueTypes.Boolean, "Approve Reports", null, true),
+            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.BackendClaim, "api:reports:approve", ClaimValueTypes.Boolean, "Approve Reports", Description: null, IsActive: true),
             ct);
         await catalog.UpsertClaimDefinitionAsync(
-            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.DataClaim, "data:department_id", ClaimValueTypes.Integer32, "Department Id", null, true),
+            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.DataClaim, "data:department_id", ClaimValueTypes.Integer32, "Department Id", Description: null, IsActive: true),
             ct);
         await catalog.UpsertClaimDefinitionAsync(
-            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.DataClaim, "data:cost_center_id", ClaimValueTypes.Integer64, "Cost Center Id", null, true),
+            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.DataClaim, "data:cost_center_id", ClaimValueTypes.Integer64, "Cost Center Id", Description: null, IsActive: true),
             ct);
         await catalog.UpsertClaimDefinitionAsync(
-            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.DataClaim, "data:workspace_id", ClaimValueTypes.String, "Workspace Id", null, true),
+            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.DataClaim, "data:workspace_id", ClaimValueTypes.String, "Workspace Id", Description: null, IsActive: true),
             ct);
         await catalog.UpsertClaimDefinitionAsync(
-            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.DataClaim, "data:region", ClaimValueTypes.String, "Region", null, true),
+            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.DataClaim, "data:region", ClaimValueTypes.String, "Region", Description: null, IsActive: true),
             ct);
         await catalog.UpsertClaimDefinitionAsync(
-            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.BackendClaim, "legacy:inactive", ClaimValueTypes.Boolean, "Inactive", null, false),
+            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.BackendClaim, "legacy:inactive", ClaimValueTypes.Boolean, "Inactive", Description: null, IsActive: false),
             ct);
     }
 
@@ -405,7 +405,7 @@ public sealed class ClaimKindsAndTransformationTests
         TestUser user,
         IReadOnlyList<Claim> claims)
     {
-        using var scope = services.CreateScope();
+        await using var scope = services.CreateAsyncScope();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<TestUser>>();
         var result = await userManager.AddClaimsAsync(user, claims);
         result.Succeeded.Should().BeTrue();

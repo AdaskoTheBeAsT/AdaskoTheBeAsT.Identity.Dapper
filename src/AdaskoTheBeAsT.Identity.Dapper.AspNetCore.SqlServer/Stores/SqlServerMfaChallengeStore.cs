@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Mfa;
@@ -75,9 +74,7 @@ public sealed class SqlServerMfaChallengeStore : IMfaChallengeStore
         }
 
         var table = GetQualifiedTable();
-        var sql = string.Create(
-            CultureInfo.InvariantCulture,
-            $"SELECT TOP (1) {ColumnsList} FROM {table} WHERE [TokenHash] = @TokenHash AND [ExpiresAtUtc] > @NowUtc;");
+        var sql = BuildSelectActiveSql(table);
 
         var connection = _connectionFactory.CreateConnection();
         await using (connection.ConfigureAwait(false))
@@ -101,13 +98,11 @@ public sealed class SqlServerMfaChallengeStore : IMfaChallengeStore
     {
         if (string.IsNullOrWhiteSpace(tokenHash))
         {
-            return new MfaChallengeAttemptResult(MfaChallengeAttemptStatus.NotFoundOrExpired, null);
+            return new MfaChallengeAttemptResult(MfaChallengeAttemptStatus.NotFoundOrExpired, Record: null);
         }
 
         var table = GetQualifiedTable();
-        var updateSql = string.Create(
-            CultureInfo.InvariantCulture,
-            $"UPDATE {table} SET [AttemptCount] = [AttemptCount] + 1 OUTPUT {InsertedColumnsList} WHERE [TokenHash] = @TokenHash AND [ExpiresAtUtc] > @NowUtc AND [AttemptCount] < [MaxAttempts];");
+        var updateSql = BuildIncrementAttemptSql(table);
 
         var connection = _connectionFactory.CreateConnection();
         await using (connection.ConfigureAwait(false))
@@ -141,9 +136,7 @@ public sealed class SqlServerMfaChallengeStore : IMfaChallengeStore
         }
 
         var table = GetQualifiedTable();
-        var sql = string.Create(
-            CultureInfo.InvariantCulture,
-            $"DELETE FROM {table} OUTPUT DELETED.[ExpiresAtUtc] WHERE [TokenHash] = @TokenHash;");
+        var sql = BuildConsumeSql(table);
 
         var connection = _connectionFactory.CreateConnection();
         await using (connection.ConfigureAwait(false))
@@ -153,7 +146,7 @@ public sealed class SqlServerMfaChallengeStore : IMfaChallengeStore
                     new CommandDefinition(sql, new { TokenHash = tokenHash }, cancellationToken: cancellationToken))
                 .ConfigureAwait(false);
 
-            return deletedExpiry.HasValue && deletedExpiry.Value > nowUtc;
+            return deletedExpiry > nowUtc;
         }
     }
 
@@ -212,13 +205,9 @@ public sealed class SqlServerMfaChallengeStore : IMfaChallengeStore
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
 
         var table = GetQualifiedTable();
-        var deleteExpiredSql = string.Create(
-            CultureInfo.InvariantCulture,
-            $"DELETE FROM {table} WHERE [TokenHash] = @TokenHash AND [ExpiresAtUtc] <= @NowUtc;");
+        var deleteExpiredSql = BuildDeleteExpiredByHashSql(table);
 
-        var insertSql = string.Create(
-            CultureInfo.InvariantCulture,
-            $"INSERT INTO {table} ({ColumnsList}) VALUES (@ChallengeId, @TokenHash, @HashKeyId, @Purpose, @UserId, NULL, N'', NULL, NULL, 0, 1, 0, NULL, @CreatedAtUtc, @ExpiresAtUtc);");
+        var insertSql = BuildInsertReplayGuardSql(table);
 
         var connection = _connectionFactory.CreateConnection();
         await using (connection.ConfigureAwait(false))
@@ -268,9 +257,7 @@ public sealed class SqlServerMfaChallengeStore : IMfaChallengeStore
 
         var table = GetQualifiedTable();
         var nowUtc = _timeProvider.GetUtcNow();
-        var sql = string.Create(
-            CultureInfo.InvariantCulture,
-            $"DELETE TOP (@BatchSize) FROM {table} WHERE [ExpiresAtUtc] <= @NowUtc;");
+        var sql = BuildPruneSql(table);
 
         var connection = _connectionFactory.CreateConnection();
         await using (connection.ConfigureAwait(false))
@@ -292,9 +279,7 @@ public sealed class SqlServerMfaChallengeStore : IMfaChallengeStore
         DateTimeOffset nowUtc,
         CancellationToken cancellationToken)
     {
-        var deleteSql = string.Create(
-            CultureInfo.InvariantCulture,
-            $"DELETE FROM {table} OUTPUT {DeletedColumnsList} WHERE [TokenHash] = @TokenHash;");
+        var deleteSql = BuildDeleteByHashSql(table);
 
         var deletedRow = await connection.QuerySingleOrDefaultAsync<MfaChallengeRow>(
                 new CommandDefinition(deleteSql, new { TokenHash = tokenHash }, cancellationToken: cancellationToken))
@@ -302,11 +287,32 @@ public sealed class SqlServerMfaChallengeStore : IMfaChallengeStore
 
         if (deletedRow == null || deletedRow.ExpiresAtUtc <= nowUtc)
         {
-            return new MfaChallengeAttemptResult(MfaChallengeAttemptStatus.NotFoundOrExpired, null);
+            return new MfaChallengeAttemptResult(MfaChallengeAttemptStatus.NotFoundOrExpired, Record: null);
         }
 
         return new MfaChallengeAttemptResult(MfaChallengeAttemptStatus.Exhausted, deletedRow.ToRecord());
     }
+
+    private static string BuildSelectActiveSql(string table) =>
+        $"SELECT TOP (1) {ColumnsList} FROM {table} WHERE [TokenHash] = @TokenHash AND [ExpiresAtUtc] > @NowUtc;";
+
+    private static string BuildIncrementAttemptSql(string table) =>
+        $"UPDATE {table} SET [AttemptCount] = [AttemptCount] + 1 OUTPUT {InsertedColumnsList} WHERE [TokenHash] = @TokenHash AND [ExpiresAtUtc] > @NowUtc AND [AttemptCount] < [MaxAttempts];";
+
+    private static string BuildConsumeSql(string table) =>
+        $"DELETE FROM {table} OUTPUT DELETED.[ExpiresAtUtc] WHERE [TokenHash] = @TokenHash;";
+
+    private static string BuildDeleteExpiredByHashSql(string table) =>
+        $"DELETE FROM {table} WHERE [TokenHash] = @TokenHash AND [ExpiresAtUtc] <= @NowUtc;";
+
+    private static string BuildInsertReplayGuardSql(string table) =>
+        $"INSERT INTO {table} ({ColumnsList}) VALUES (@ChallengeId, @TokenHash, @HashKeyId, @Purpose, @UserId, NULL, N'', NULL, NULL, 0, 1, 0, NULL, @CreatedAtUtc, @ExpiresAtUtc);";
+
+    private static string BuildPruneSql(string table) =>
+        $"DELETE TOP (@BatchSize) FROM {table} WHERE [ExpiresAtUtc] <= @NowUtc;";
+
+    private static string BuildDeleteByHashSql(string table) =>
+        $"DELETE FROM {table} OUTPUT {DeletedColumnsList} WHERE [TokenHash] = @TokenHash;";
 
     private static string BuildUpdateOtpStateSql(string table) =>
         $"""

@@ -1,3 +1,4 @@
+using System.Globalization;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Refresh;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.IntegrationTest.Fixtures;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.Options;
@@ -27,7 +28,7 @@ public sealed class SqlServerRefreshTokenStoreIntegrationTests(SqlServerJwtFixtu
             ct);
 
         var replacements = Enumerable.Range(0, 16)
-            .Select(i => BuildRecord(SqlHashHelper.Sha256Hex($"rt-next-{sessionId}-{i}"), sessionId, userId, now))
+            .Select(i => BuildRecord(SqlHashHelper.Sha256Hex(string.Create(CultureInfo.InvariantCulture, $"rt-next-{sessionId}-{i}")), sessionId, userId, now))
             .ToArray();
 
         using var barrier = new SemaphoreSlim(0, 16);
@@ -110,14 +111,14 @@ public sealed class SqlServerRefreshTokenStoreIntegrationTests(SqlServerJwtFixtu
             ConnectionString = fixture.ConnectionString,
             SchemaName = "dbo]; DROP TABLE Users; --",
         };
-        validator.Validate(null, injectionAttempt).Failed.Should().BeTrue();
+        validator.Validate(name: null, injectionAttempt).Failed.Should().BeTrue();
 
         var factoryConfigured = new IdentityJwtSqlServerOptions
         {
             ConnectionFactory = _ => new SqlConnection(fixture.ConnectionString),
             SchemaName = SqlServerJwtFixture.CustomSchemaName,
         };
-        validator.Validate(null, factoryConfigured).Succeeded.Should().BeTrue();
+        validator.Validate(name: null, factoryConfigured).Succeeded.Should().BeTrue();
     }
 
     private static RefreshTokenRecord BuildRecord(

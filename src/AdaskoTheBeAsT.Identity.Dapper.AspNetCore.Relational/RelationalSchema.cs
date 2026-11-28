@@ -6,13 +6,15 @@ namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Relational;
 
 internal static class RelationalSchema
 {
-    private static readonly string[] RowTables = ["refresh", "mfa", "revocations", "kinds", "claims"];
+    private const string RefreshTable = "refresh";
+
+    private static readonly string[] RowTables = [RefreshTable, "mfa", "revocations", "kinds", "claims"];
 
     private static readonly (string Table, string Columns, string Suffix)[] Indexes =
     [
-        (Table: "refresh", Columns: "scope_key", Suffix: "r_scope"),
-        (Table: "refresh", Columns: "owner_key", Suffix: "r_owner"),
-        (Table: "refresh", Columns: "expiry, row_key", Suffix: "r_exp"),
+        (Table: RefreshTable, Columns: "scope_key", Suffix: "r_scope"),
+        (Table: RefreshTable, Columns: "owner_key", Suffix: "r_owner"),
+        (Table: RefreshTable, Columns: "expiry, row_key", Suffix: "r_exp"),
         (Table: "mfa", Columns: "expiry, row_key", Suffix: "m_exp"),
         (Table: "revocations", Columns: "expiry, row_key", Suffix: "v_exp"),
         (Table: "kinds", Columns: "ordinal", Suffix: "k_ord"),
@@ -79,19 +81,20 @@ internal static class RelationalSchema
         {
             for (var i = 0; i < statements.Count; i++)
             {
-                statements[i] = $"BEGIN EXECUTE IMMEDIATE '{statements[i]}'; EXCEPTION WHEN OTHERS THEN IF SQLCODE <> -955 THEN RAISE; END IF; END;";
+                var ddl = string.Join(' ', statements[i].Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                statements[i] = $"BEGIN EXECUTE IMMEDIATE '{ddl}'; EXCEPTION WHEN OTHERS THEN IF SQLCODE <> -955 THEN RAISE; END IF; END;";
             }
         }
 
-        foreach (var name in new[] { "refresh", "mfa", "revocations", "catalog" })
+        foreach (var name in new[] { RefreshTable, "mfa", "revocations", "catalog" })
         {
             statements.Add(SeedLock(dialect, locks, name));
         }
 
         var kinds = database.Table("kinds");
-        statements.Add(SeedKind(dialect, kinds, new ClaimKindRecord(1, IdentityClaimKindNames.FrontendClaim, null, true, true, true)));
-        statements.Add(SeedKind(dialect, kinds, new ClaimKindRecord(2, IdentityClaimKindNames.BackendClaim, null, false, true, true)));
-        statements.Add(SeedKind(dialect, kinds, new ClaimKindRecord(3, IdentityClaimKindNames.DataClaim, null, false, true, true)));
+        statements.Add(SeedKind(dialect, kinds, new ClaimKindRecord(1, IdentityClaimKindNames.FrontendClaim, Description: null, IncludeInAccessToken: true, IncludeInTransformation: true, IsActive: true)));
+        statements.Add(SeedKind(dialect, kinds, new ClaimKindRecord(2, IdentityClaimKindNames.BackendClaim, Description: null, IncludeInAccessToken: false, IncludeInTransformation: true, IsActive: true)));
+        statements.Add(SeedKind(dialect, kinds, new ClaimKindRecord(3, IdentityClaimKindNames.DataClaim, Description: null, IncludeInAccessToken: false, IncludeInTransformation: true, IsActive: true)));
         return statements;
     }
 

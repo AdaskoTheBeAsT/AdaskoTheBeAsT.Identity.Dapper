@@ -17,7 +17,7 @@ public class CreateUserRequestHandler
         _userManager = userManager;
     }
 
-    public async Task<IdentityResult> Handle(
+    public async Task<IdentityResult> HandleAsync(
         CreateUserRequest request,
         CancellationToken cancellationToken)
     {

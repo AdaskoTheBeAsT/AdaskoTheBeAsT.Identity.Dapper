@@ -22,7 +22,7 @@ public class AuthRefreshTokenRequestHandler
         _authenticationService = authenticationService;
     }
 
-    public async Task<Token> Handle(
+    public async Task<Token> HandleAsync(
         AuthRefreshTokenRequest request,
         CancellationToken cancellationToken)
     {

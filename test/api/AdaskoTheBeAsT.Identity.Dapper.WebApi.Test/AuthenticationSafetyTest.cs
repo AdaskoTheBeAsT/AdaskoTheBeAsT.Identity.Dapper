@@ -46,7 +46,7 @@ public sealed class AuthenticationSafetyTest
         manager.Setup(m => m.FindByIdAsync(user.Id.ToString("D"))).ReturnsAsync(user);
         manager.Setup(m => m.UpdateAsync(user)).ReturnsAsync(IdentityResult.Success);
         var result = await new UpdateUserRequestHandler(manager.Object)
-            .Handle(request, cancellationToken: TestContext.Current.CancellationToken);
+            .HandleAsync(request, cancellationToken: TestContext.Current.CancellationToken);
         result.Succeeded.Should().BeTrue();
         manager.Verify(m => m.RemoveFromRolesAsync(It.IsAny<ApplicationUser>(), It.IsAny<IEnumerable<string>>()), Times.Never);
         manager.Verify(m => m.AddToRolesAsync(It.IsAny<ApplicationUser>(), It.IsAny<IEnumerable<string>>()), Times.Never);
@@ -68,14 +68,14 @@ public sealed class AuthenticationSafetyTest
         var passwordHandler = new AuthPasswordRequestHandler(authService);
         var refreshHandler = new AuthRefreshTokenRequestHandler(authService);
 
-        var original = await passwordHandler.Handle(
+        var original = await passwordHandler.HandleAsync(
             new AuthPasswordRequest { Username = "recycled", Password = "password" },
             TestContext.Current.CancellationToken);
 
         user.UserName = "renamed";
         manager.Invocations.Clear();
 
-        var refreshed = await refreshHandler.Handle(
+        var refreshed = await refreshHandler.HandleAsync(
             new AuthRefreshTokenRequest { RefreshToken = original.RefreshToken },
             TestContext.Current.CancellationToken);
         new JwtSecurityTokenHandler().ReadJwtToken(refreshed.AccessToken).Subject.Should().Be(user.Id.ToString("D"));
@@ -83,7 +83,7 @@ public sealed class AuthenticationSafetyTest
         refreshed.UserName.Should().Be(user.UserName);
 
         await FluentActions.Awaiting(() =>
-            refreshHandler.Handle(new AuthRefreshTokenRequest { RefreshToken = original.RefreshToken }, TestContext.Current.CancellationToken))
+            refreshHandler.HandleAsync(new AuthRefreshTokenRequest { RefreshToken = original.RefreshToken }, TestContext.Current.CancellationToken))
             .Should()
             .ThrowExactlyAsync<InvalidRefreshTokenException>();
         manager.Verify(m => m.FindByNameAsync(It.IsAny<string>()), Times.Never);
@@ -106,7 +106,7 @@ public sealed class AuthenticationSafetyTest
 
         await using var provider = CreateAuthServiceProvider(manager.Object, signIn.Object, claims.Object);
         var authService = provider.GetRequiredService<IIdentityJwtAuthenticationService<ApplicationUser>>();
-        var issued = await new AuthPasswordRequestHandler(authService).Handle(
+        var issued = await new AuthPasswordRequestHandler(authService).HandleAsync(
             new AuthPasswordRequest { Username = "initial", Password = "password" },
             TestContext.Current.CancellationToken);
 
@@ -124,7 +124,7 @@ public sealed class AuthenticationSafetyTest
 
         var handler = new AuthRefreshTokenRequestHandler(authService);
         await FluentActions.Awaiting(() =>
-            handler.Handle(new AuthRefreshTokenRequest { RefreshToken = issued.RefreshToken }, TestContext.Current.CancellationToken))
+            handler.HandleAsync(new AuthRefreshTokenRequest { RefreshToken = issued.RefreshToken }, TestContext.Current.CancellationToken))
             .Should()
             .ThrowExactlyAsync<InvalidRefreshTokenException>();
     }
@@ -174,7 +174,7 @@ public sealed class AuthenticationSafetyTest
             provider.GetRequiredService<IIdentityJwtAuthenticationService<ApplicationUser>>());
 
         await FluentActions.Awaiting(() =>
-            handler.Handle(new AuthPasswordRequest { Username = "locked", Password = "not-evaluated" }, TestContext.Current.CancellationToken))
+            handler.HandleAsync(new AuthPasswordRequest { Username = "locked", Password = "not-evaluated" }, TestContext.Current.CancellationToken))
             .Should()
             .ThrowExactlyAsync<InvalidPasswordException>();
         manager.Verify(m => m.IsLockedOutAsync(user), Times.Once);
@@ -200,7 +200,7 @@ public sealed class AuthenticationSafetyTest
             provider.GetRequiredService<IIdentityJwtAuthenticationService<ApplicationUser>>());
 
         await FluentActions.Awaiting(() =>
-            handler.Handle(new AuthPasswordRequest { Username = nameof(user), Password = "password" }, TestContext.Current.CancellationToken))
+            handler.HandleAsync(new AuthPasswordRequest { Username = nameof(user), Password = "password" }, TestContext.Current.CancellationToken))
             .Should()
             .ThrowExactlyAsync<InvalidPasswordException>();
     }
@@ -214,14 +214,14 @@ public sealed class AuthenticationSafetyTest
         var refreshHandler = new Mock<IRequestHandler<AuthRefreshTokenRequest, Token>>(MockBehavior.Strict);
         if (string.Equals(grant, "password", StringComparison.Ordinal))
         {
-            passwordHandler.Setup(h => h.Handle(
+            passwordHandler.Setup(h => h.HandleAsync(
                     It.Is<AuthPasswordRequest>(r => r.Username == "user" && r.Password == "password"),
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new Token { AccessToken = "synthetic-response" });
         }
         else
         {
-            refreshHandler.Setup(h => h.Handle(
+            refreshHandler.Setup(h => h.HandleAsync(
                     It.Is<AuthRefreshTokenRequest>(r => r.RefreshToken == "synthetic-refresh"),
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new Token { AccessToken = "synthetic-response" });

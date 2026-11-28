@@ -14,11 +14,13 @@ public static class SqliteUserDataSchema
     private static async Task ApplyAsync(SqliteConnection connection, string resource, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connection);
-        using var stream = typeof(SqliteUserDataSchema).Assembly.GetManifestResourceStream(resource)
+        var stream = typeof(SqliteUserDataSchema).Assembly.GetManifestResourceStream(resource)
             ?? throw new InvalidOperationException("The embedded user data schema was not found.");
-        using var reader = new StreamReader(stream);
+        await using var disposeStream = stream.ConfigureAwait(false);
+        using var reader = new StreamReader(stream, leaveOpen: true);
         var sql = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-        using var transaction = connection.BeginTransaction(deferred: false);
+        var transaction = connection.BeginTransaction(deferred: false);
+        await using var disposeTransaction = transaction.ConfigureAwait(false);
         await connection.ExecuteAsync(new CommandDefinition(sql, transaction: transaction, cancellationToken: cancellationToken))
             .ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using System.Security.Claims;
@@ -17,6 +18,8 @@ namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Mfa;
 internal sealed class IdentityJwtMfaService<TUser> : IIdentityJwtMfaService<TUser>
     where TUser : class
 {
+    private const string UnauthorizedError = "unauthorized";
+
     private readonly UserManager<TUser> _userManager;
     private readonly MfaUserTokenManager<TUser> _tokenManager;
     private readonly IMfaChallengeStore _challengeStore;
@@ -27,6 +30,10 @@ internal sealed class IdentityJwtMfaService<TUser> : IIdentityJwtMfaService<TUse
     private readonly IOptionsMonitor<IdentityJwtOptions> _optionsMonitor;
     private readonly IMfaQrCodeGenerator? _qrCodeGenerator;
 
+    [SuppressMessage(
+        "Major Code Smell",
+        "S107:Methods should not have too many parameters",
+        Justification = "MFA dependencies are explicit, independently replaceable DI services; a dependency bag would only hide them.")]
     public IdentityJwtMfaService(
         UserManager<TUser> userManager,
         MfaUserTokenManager<TUser> tokenManager,
@@ -66,7 +73,7 @@ internal sealed class IdentityJwtMfaService<TUser> : IIdentityJwtMfaService<TUse
         var user = await ResolveAuthenticatedUserAsync(principal).ConfigureAwait(false);
         if (user == null)
         {
-            return JwtServiceResult<JwtMfaStatusResponse>.Fail(JwtOperationStatus.Unauthorized, "unauthorized");
+            return JwtServiceResult<JwtMfaStatusResponse>.Fail(JwtOperationStatus.Unauthorized, UnauthorizedError);
         }
 
         var twoFactorEnabled = await _userManager.GetTwoFactorEnabledAsync(user).ConfigureAwait(false);
@@ -151,7 +158,7 @@ internal sealed class IdentityJwtMfaService<TUser> : IIdentityJwtMfaService<TUse
         var user = await ResolveAuthenticatedUserAsync(principal).ConfigureAwait(false);
         if (user == null)
         {
-            return JwtServiceResult<JwtMfaMethodUpdateResponse>.Fail(JwtOperationStatus.Unauthorized, "unauthorized");
+            return JwtServiceResult<JwtMfaMethodUpdateResponse>.Fail(JwtOperationStatus.Unauthorized, UnauthorizedError);
         }
 
         if (!Enum.TryParse<MfaMethodType>(request.Method, ignoreCase: true, out var method) ||
@@ -174,7 +181,7 @@ internal sealed class IdentityJwtMfaService<TUser> : IIdentityJwtMfaService<TUse
         }
 
         var twoFactorEnabled = await _userManager.GetTwoFactorEnabledAsync(user).ConfigureAwait(false);
-        if (twoFactorEnabled && !JwtSessionIssuer<TUser>.HasMfaAssurance(principal))
+        if (twoFactorEnabled && !JwtSessionClaims.HasMfaAssurance(principal))
         {
             return JwtServiceResult<JwtMfaMethodUpdateResponse>.Fail(
                 JwtOperationStatus.Forbidden,
@@ -195,10 +202,10 @@ internal sealed class IdentityJwtMfaService<TUser> : IIdentityJwtMfaService<TUse
         var user = await ResolveAuthenticatedUserAsync(principal).ConfigureAwait(false);
         if (user == null)
         {
-            return JwtServiceResult<JwtMfaRecoveryCodesResponse>.Fail(JwtOperationStatus.Unauthorized, "unauthorized");
+            return JwtServiceResult<JwtMfaRecoveryCodesResponse>.Fail(JwtOperationStatus.Unauthorized, UnauthorizedError);
         }
 
-        if (!JwtSessionIssuer<TUser>.HasMfaAssurance(principal))
+        if (!JwtSessionClaims.HasMfaAssurance(principal))
         {
             return JwtServiceResult<JwtMfaRecoveryCodesResponse>.Fail(
                 JwtOperationStatus.Forbidden,
@@ -231,7 +238,7 @@ internal sealed class IdentityJwtMfaService<TUser> : IIdentityJwtMfaService<TUse
         var user = await ResolveAuthenticatedUserAsync(principal).ConfigureAwait(false);
         if (user == null)
         {
-            return JwtServiceResult<bool>.Fail(JwtOperationStatus.Unauthorized, "unauthorized");
+            return JwtServiceResult<bool>.Fail(JwtOperationStatus.Unauthorized, UnauthorizedError);
         }
 
         var options = _optionsMonitor.CurrentValue;
@@ -243,7 +250,7 @@ internal sealed class IdentityJwtMfaService<TUser> : IIdentityJwtMfaService<TUse
                 "Multi-factor authentication is mandatory and cannot be disabled.");
         }
 
-        var hasMfaClaim = JwtSessionIssuer<TUser>.HasMfaAssurance(principal);
+        var hasMfaClaim = JwtSessionClaims.HasMfaAssurance(principal);
         var passwordVerified = !string.IsNullOrWhiteSpace(request.Password) &&
                                await _userManager.CheckPasswordAsync(user, request.Password).ConfigureAwait(false);
 
@@ -262,14 +269,14 @@ internal sealed class IdentityJwtMfaService<TUser> : IIdentityJwtMfaService<TUse
             var userId = await _userManager.GetUserIdAsync(user).ConfigureAwait(false);
             await _sessionIssuer.RevokeAllUserSessionsAsync(
                     userId,
-                    JwtSessionIssuer<TUser>.ExtractSessionId(principal),
-                    JwtSessionIssuer<TUser>.ExtractJwtId(principal),
+                    JwtSessionClaims.ExtractSessionId(principal),
+                    JwtSessionClaims.ExtractJwtId(principal),
                     "MfaDisabled",
                     cancellationToken)
                 .ConfigureAwait(false);
         }
 
-        return JwtServiceResult<bool>.Success(true);
+        return JwtServiceResult<bool>.Success(value: true);
     }
 
     public async Task<JwtServiceResult<JwtMfaSetupLinkResponse>> SendSetupLinkAsync(
@@ -280,7 +287,7 @@ internal sealed class IdentityJwtMfaService<TUser> : IIdentityJwtMfaService<TUse
         var user = await ResolveAuthenticatedUserAsync(principal).ConfigureAwait(false);
         if (user == null)
         {
-            return JwtServiceResult<JwtMfaSetupLinkResponse>.Fail(JwtOperationStatus.Unauthorized, "unauthorized");
+            return JwtServiceResult<JwtMfaSetupLinkResponse>.Fail(JwtOperationStatus.Unauthorized, UnauthorizedError);
         }
 
         var options = _optionsMonitor.CurrentValue;
@@ -456,12 +463,12 @@ internal sealed class IdentityJwtMfaService<TUser> : IIdentityJwtMfaService<TUse
             userId,
             securityStamp,
             nameof(MfaMethodType.Authenticator),
-            null,
-            null,
+            SelectedMethod: null,
+            OtpCodeHash: null,
             0,
             1,
             0,
-            null,
+            ResendAvailableAtUtc: null,
             nowUtc,
             nowUtc + options.Mfa.SetupLinkLifetime);
 
@@ -509,12 +516,12 @@ internal sealed class IdentityJwtMfaService<TUser> : IIdentityJwtMfaService<TUse
             matchedRecord.UserId,
             matchedRecord.SecurityStamp,
             nameof(MfaMethodType.Authenticator),
-            null,
-            null,
+            SelectedMethod: null,
+            OtpCodeHash: null,
             0,
             options.Mfa.MaxChallengeAttempts,
             0,
-            null,
+            ResendAvailableAtUtc: null,
             nowUtc,
             nowUtc + options.Mfa.ChallengeLifetime);
 
@@ -634,7 +641,7 @@ internal sealed class IdentityJwtMfaService<TUser> : IIdentityJwtMfaService<TUse
         var rawChallengeToken = _secretHasher.GenerateOpaqueToken();
         var hashedChallenge = _secretHasher.HashToken(rawChallengeToken);
         var rawOtp = _secretHasher.GenerateSixDigitCode();
-        var otpScope = string.Create(CultureInfo.InvariantCulture, $"enroll:{userId}:{method}");
+        var otpScope = $"enroll:{userId}:{method}";
         var hashedOtp = _secretHasher.HashScopedCode(otpScope, rawOtp);
         var securityStamp = _userManager.SupportsUserSecurityStamp
             ? await _userManager.GetSecurityStampAsync(user).ConfigureAwait(false)
@@ -709,7 +716,7 @@ internal sealed class IdentityJwtMfaService<TUser> : IIdentityJwtMfaService<TUse
                 "Verification challenge is invalid or expired.");
         }
 
-        var verifyScope = string.Create(CultureInfo.InvariantCulture, $"enroll:{userId}:{method}");
+        var verifyScope = $"enroll:{userId}:{method}";
         var normalizedOtp = TotpCodeHelper.NormalizeCode(request.VerificationCode);
         if (!_secretHasher.VerifyScopedCode(verifyScope, normalizedOtp, record.OtpCodeHash, record.HashKeyId))
         {
@@ -738,7 +745,7 @@ internal sealed class IdentityJwtMfaService<TUser> : IIdentityJwtMfaService<TUse
 
     private async Task<TUser?> ResolveAuthenticatedUserAsync(ClaimsPrincipal? principal)
     {
-        var userId = JwtSessionIssuer<TUser>.ExtractUserId(principal);
+        var userId = JwtSessionClaims.ExtractUserId(principal);
         return string.IsNullOrWhiteSpace(userId)
             ? null
             : await _userManager.FindByIdAsync(userId).ConfigureAwait(false);
@@ -758,7 +765,7 @@ internal sealed class IdentityJwtMfaService<TUser> : IIdentityJwtMfaService<TUse
 
         if (string.IsNullOrWhiteSpace(rawChallengeToken))
         {
-            return (null, null, JwtServiceResult<TResponse>.Fail(JwtOperationStatus.Unauthorized, "unauthorized"));
+            return (null, null, JwtServiceResult<TResponse>.Fail(JwtOperationStatus.Unauthorized, UnauthorizedError));
         }
 
         return await LookupEnrollmentChallengeUserAsync<TResponse>(rawChallengeToken, incrementAttempt, cancellationToken)

@@ -74,7 +74,7 @@ public sealed class GeneratorSafetyTest : GeneratorSafetyTestBase
         var store = compilation.GetTypeByMetadataName($"Consumer.{storeName}")!;
         var provider = store.InstanceConstructors.Should().ContainSingle().Which.Parameters.Should().ContainSingle().Which.Type;
         SymbolEqualityComparer.Default.Equals(providerDefinition.Construct(expectedConnection), provider).Should().BeTrue();
-        SymbolEqualityComparer.Default.Equals(expectedConnection, store.BaseType!.TypeArguments.Last()).Should().BeTrue();
+        SymbolEqualityComparer.Default.Equals(expectedConnection, store.BaseType!.TypeArguments[^1]).Should().BeTrue();
     }
 
     protected override IIncrementalGenerator CreateGenerator() => new MySqlGenerator();

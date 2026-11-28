@@ -150,7 +150,7 @@ public sealed class ProblemDetailsContractTests
             .Be("resend_cooldown_active");
         GetExtensionInt32(cooldownProblem, IdentityJwtProblemDetailsDefaults.RetryAfterSecondsExtensionKey)
             .Should()
-            .BeGreaterThan(0);
+            .BePositive();
     }
 
     private static async Task EnableEmailMfaAsync(
@@ -195,7 +195,7 @@ public sealed class ProblemDetailsContractTests
         CancellationToken ct)
     {
         response.StatusCode.Should().Be(expectedStatus);
-        response.Content.Headers.ContentType?.MediaType.Should().Be("application/problem+json");
+        (response.Content.Headers.ContentType?.MediaType).Should().Be("application/problem+json");
         var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(ct);
         problem.Should().NotBeNull();
         problem.Status.Should().Be((int)expectedStatus);

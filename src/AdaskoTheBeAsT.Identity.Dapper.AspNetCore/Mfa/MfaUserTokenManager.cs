@@ -8,21 +8,13 @@ using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Options;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
+using static AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Mfa.MfaUserTokenNames;
 
 namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Mfa;
 
 internal sealed class MfaUserTokenManager<TUser>
     where TUser : class
 {
-    internal const string IdentityStoreLoginProvider = "[AspNetUserStore]";
-    internal const string AuthenticatorKeyTokenName = "AuthenticatorKey";
-    internal const string RecoveryCodesTokenName = "RecoveryCodes";
-    internal const string MfaLoginProvider = "[IdentityJwtMfa]";
-    internal const string PendingAuthenticatorKeyTokenName = "PendingAuthenticatorKey";
-    internal const string EnabledMethodsTokenName = "EnabledMethods";
-    internal const string ProtectedPrefix = "dpv1:";
-    internal const string DataProtectionPurpose = "AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Mfa.AuthenticatorKey.v1";
-
     private readonly UserManager<TUser> _userManager;
     private readonly IOptionsMonitor<IdentityJwtOptions> _optionsMonitor;
     private readonly IDataProtector? _protector;

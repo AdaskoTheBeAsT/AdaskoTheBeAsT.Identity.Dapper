@@ -86,7 +86,7 @@ public class TokenController : ControllerBase
         return model.GrantType switch
         {
             GrantType.Password => ExecutePasswordGrantAsync(model, cancellationToken),
-            GrantType.RefreshToken => _refreshHandler.Handle(_mapper.MapToRefreshTokenRequest(model), cancellationToken),
+            GrantType.RefreshToken => _refreshHandler.HandleAsync(_mapper.MapToRefreshTokenRequest(model), cancellationToken),
             _ => throw new InvalidGrantTypeException(),
         };
     }
@@ -97,6 +97,6 @@ public class TokenController : ControllerBase
     {
         var request = _mapper.MapToPasswordRequest(model);
         _passwordValidator.ValidateAndThrow(request);
-        return _passwordHandler.Handle(request, cancellationToken);
+        return _passwordHandler.HandleAsync(request, cancellationToken);
     }
 }

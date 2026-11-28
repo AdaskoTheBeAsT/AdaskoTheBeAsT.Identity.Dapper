@@ -22,7 +22,7 @@ public class AuthPasswordRequestHandler
         _authenticationService = authenticationService;
     }
 
-    public async Task<Token> Handle(
+    public async Task<Token> HandleAsync(
         AuthPasswordRequest request,
         CancellationToken cancellationToken)
     {
@@ -46,8 +46,7 @@ public class AuthPasswordRequestHandler
 
         // The legacy /api/token form endpoint has no second-factor step; never bypass MFA.
         if (!result.Succeeded ||
-            result.Value == null ||
-            result.Value.TwoFactorRequired ||
+            result.Value?.TwoFactorRequired != false ||
             string.IsNullOrWhiteSpace(result.Value.AccessToken))
         {
             throw new InvalidPasswordException();

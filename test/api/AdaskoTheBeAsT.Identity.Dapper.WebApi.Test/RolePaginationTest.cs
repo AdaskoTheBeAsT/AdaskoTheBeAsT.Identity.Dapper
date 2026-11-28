@@ -26,7 +26,7 @@ public sealed class RolePaginationTest
         mapper.Setup(instance => instance.MapToRoleModels(entities)).Returns(models);
         var handler = new GetAllRolesRequestHandler(roles.Object, mapper.Object);
 
-        (await handler.Handle(new GetAllRolesRequest { Offset = 12, PageSize = 7 }, cancellationToken)).Should().BeSameAs(models);
+        (await handler.HandleAsync(new GetAllRolesRequest { Offset = 12, PageSize = 7 }, cancellationToken)).Should().BeSameAs(models);
         roles.VerifyAll();
         mapper.VerifyAll();
     }
@@ -37,7 +37,7 @@ public sealed class RolePaginationTest
         var getAllHandler = new Mock<IRequestHandler<GetAllRolesRequest, IEnumerable<RoleModel>>>(MockBehavior.Strict);
         var models = Array.Empty<RoleModel>();
         var cancellationToken = TestContext.Current.CancellationToken;
-        getAllHandler.Setup(instance => instance.Handle(
+        getAllHandler.Setup(instance => instance.HandleAsync(
                 It.Is<GetAllRolesRequest>(request => request.Offset == 12 && request.PageSize == 7),
                 cancellationToken))
             .ReturnsAsync(models);
@@ -55,7 +55,7 @@ public sealed class RolePaginationTest
     public Task ControllerDoesNotSwallowPagingCancellationAsync()
     {
         var getAllHandler = new Mock<IRequestHandler<GetAllRolesRequest, IEnumerable<RoleModel>>>(MockBehavior.Strict);
-        getAllHandler.Setup(instance => instance.Handle(It.IsAny<GetAllRolesRequest>(), It.IsAny<CancellationToken>()))
+        getAllHandler.Setup(instance => instance.HandleAsync(It.IsAny<GetAllRolesRequest>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new OperationCanceledException());
         var controller = new RoleController(
             Mock.Of<IWebApiMapper>(MockBehavior.Strict),

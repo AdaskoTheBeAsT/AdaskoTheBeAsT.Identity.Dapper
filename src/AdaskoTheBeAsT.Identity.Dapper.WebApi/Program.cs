@@ -62,38 +62,7 @@ var derivedTokenHashKey = Convert.ToBase64String(
         info: "IdentityJwt.TokenHashKey.v1"u8.ToArray()));
 
 var jwtBuilder = builder.Services.AddIdentityJwtApi<ApplicationUser>(options =>
-{
-    builder.Configuration.GetSection("IdentityJwt").Bind(options);
-    if (string.IsNullOrWhiteSpace(options.Issuer) ||
-        string.Equals(options.Issuer, "IdentityIssuer", StringComparison.Ordinal))
-    {
-        options.Issuer = "IdentityWebApi";
-    }
-
-    if (options.Audiences.Count == 0)
-    {
-        options.Audiences.Add("IdentityWebApi");
-    }
-
-    if (options.SigningKeys.Count == 0)
-    {
-        options.SigningKeys.Add(
-            new JwtSigningKeyDescriptor
-            {
-                Kid = "default",
-                Algorithm = JwtKeyAlgorithm.HS256,
-                SymmetricKey = tokenServiceOptions.SigningKey,
-                IsActiveSigningKey = true,
-            });
-    }
-
-    if (string.IsNullOrWhiteSpace(options.TokenHashKey))
-    {
-        options.TokenHashKey = derivedTokenHashKey;
-    }
-
-    options.InMemoryRefreshTokenCapacity = tokenServiceOptions.RefreshTokenCapacity;
-});
+    ConfigureIdentityJwt(options, builder.Configuration, tokenServiceOptions, derivedTokenHashKey));
 
 if (builder.Configuration.GetValue<bool>("IdentityJwt:UseSqlServerStores") &&
     !string.IsNullOrWhiteSpace(connectionString))
@@ -149,3 +118,41 @@ app.MapGroup("/auth")
 app.MapControllers();
 
 await app.RunAsync().ConfigureAwait(continueOnCapturedContext: false);
+
+static void ConfigureIdentityJwt(
+    IdentityJwtOptions options,
+    IConfiguration configuration,
+    TokenServiceOptions tokenServiceOptions,
+    string derivedTokenHashKey)
+{
+    configuration.GetSection("IdentityJwt").Bind(options);
+    if (string.IsNullOrWhiteSpace(options.Issuer) ||
+        string.Equals(options.Issuer, "IdentityIssuer", StringComparison.Ordinal))
+    {
+        options.Issuer = "IdentityWebApi";
+    }
+
+    if (options.Audiences.Count == 0)
+    {
+        options.Audiences.Add("IdentityWebApi");
+    }
+
+    if (options.SigningKeys.Count == 0)
+    {
+        options.SigningKeys.Add(
+            new JwtSigningKeyDescriptor
+            {
+                Kid = "default",
+                Algorithm = JwtKeyAlgorithm.HS256,
+                SymmetricKey = tokenServiceOptions.SigningKey,
+                IsActiveSigningKey = true,
+            });
+    }
+
+    if (string.IsNullOrWhiteSpace(options.TokenHashKey))
+    {
+        options.TokenHashKey = derivedTokenHashKey;
+    }
+
+    options.InMemoryRefreshTokenCapacity = tokenServiceOptions.RefreshTokenCapacity;
+}

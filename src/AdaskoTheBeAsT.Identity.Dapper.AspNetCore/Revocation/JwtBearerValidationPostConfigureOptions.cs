@@ -20,6 +20,8 @@ namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Revocation;
 
 public sealed class JwtBearerValidationPostConfigureOptions : IPostConfigureOptions<JwtBearerOptions>
 {
+    private const string InvalidTokenError = "invalid_token";
+
     private const string ChallengeDetailItemKey = "AdaskoTheBeAsT.Identity.Dapper.AspNetCore.ChallengeDetail";
 
     private readonly IOptions<IdentityJwtValidationOptions> _validationOptions;
@@ -185,7 +187,7 @@ public sealed class JwtBearerValidationPostConfigureOptions : IPostConfigureOpti
             return;
         }
 
-        var errorToken = IsSafeHeaderToken(context.Error) ? context.Error! : "invalid_token";
+        var errorToken = IsSafeHeaderToken(context.Error) ? context.Error! : InvalidTokenError;
         context.Response.Headers.Append(HeaderNames.WWWAuthenticate, $"{scheme} error=\"{errorToken}\"");
     }
 
@@ -217,17 +219,17 @@ public sealed class JwtBearerValidationPostConfigureOptions : IPostConfigureOpti
         if (context.HttpContext.Items.TryGetValue(ChallengeDetailItemKey, out var itemObj) &&
             itemObj is string explicitDetail)
         {
-            return ("invalid_token", explicitDetail);
+            return (InvalidTokenError, explicitDetail);
         }
 
         if (context.AuthenticateFailure is SecurityTokenExpiredException)
         {
-            return ("invalid_token", "The access token has expired.");
+            return (InvalidTokenError, "The access token has expired.");
         }
 
         if (context.AuthenticateFailure != null || !string.IsNullOrWhiteSpace(context.Error))
         {
-            var code = !string.IsNullOrWhiteSpace(context.Error) ? context.Error : "invalid_token";
+            var code = !string.IsNullOrWhiteSpace(context.Error) ? context.Error : InvalidTokenError;
             return (code, "The access token is invalid.");
         }
 
@@ -305,7 +307,7 @@ public sealed class JwtBearerValidationPostConfigureOptions : IPostConfigureOpti
             return new TokenRevocationCheckContext(issuer, jti, sid, sub, issuedAt);
         }
 
-        return new TokenRevocationCheckContext(fallbackIssuer, null, null, null, null);
+        return new TokenRevocationCheckContext(fallbackIssuer, JwtId: null, SessionId: null, UserId: null, IssuedAtUtc: null);
     }
 
     private static void LogRevocationStoreFailure(

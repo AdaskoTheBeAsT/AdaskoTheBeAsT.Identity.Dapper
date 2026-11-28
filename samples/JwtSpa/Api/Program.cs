@@ -28,9 +28,10 @@ const string connectionString = "Data Source=jwt-spa;Mode=Memory;Cache=Shared;Po
 var keeper = new SqliteConnection(connectionString);
 await using var disposeKeeper = keeper.ConfigureAwait(false);
 await keeper.OpenAsync().ConfigureAwait(false);
-using var script = typeof(ApplicationUser).Assembly.GetManifestResourceStream("Identity.sql")
+var script = typeof(ApplicationUser).Assembly.GetManifestResourceStream("Identity.sql")
     ?? throw new InvalidOperationException("The embedded SQLite Identity schema was not found.");
-using var reader = new StreamReader(script);
+await using var disposeScript = script.ConfigureAwait(false);
+using var reader = new StreamReader(script, leaveOpen: true);
 await keeper.ExecuteAsync(await reader.ReadToEndAsync().ConfigureAwait(false)).ConfigureAwait(false);
 await SqliteJwtSchemaHelper.EnsureSchemaAndTablesAsync(new() { ConnectionString = connectionString }).ConfigureAwait(false);
 await SqliteUserDataSchema.ApplyProfilesAsync(keeper).ConfigureAwait(false);

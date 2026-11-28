@@ -39,19 +39,19 @@ public sealed class SqlServerRevocationAndCleanupIntegrationTests(SqlServerJwtFi
         var uid = $"uid-{Guid.NewGuid():N}";
 
         await scope.RevocationStore.RevokeAsync(
-            new TokenRevocationEntry(issuer, RevocationSubjectType.Jti, jti, now, now.AddMinutes(5), null, "logout"),
+            new TokenRevocationEntry(issuer, RevocationSubjectType.Jti, jti, now, now.AddMinutes(5), RevokedBeforeUtc: null, "logout"),
             ct);
         await scope.RevocationStore.RevokeAsync(
-            new TokenRevocationEntry(issuer, RevocationSubjectType.Jti, jti, now, now.AddMinutes(15), null, "extended"),
+            new TokenRevocationEntry(issuer, RevocationSubjectType.Jti, jti, now, now.AddMinutes(15), RevokedBeforeUtc: null, "extended"),
             ct);
 
-        (await scope.RevocationStore.IsRevokedAsync(new TokenRevocationCheckContext(issuer, jti, null, null, now), ct))
+        (await scope.RevocationStore.IsRevokedAsync(new TokenRevocationCheckContext(issuer, jti, SessionId: null, UserId: null, now), ct))
             .Should().BeTrue();
 
         await scope.RevocationStore.RevokeAsync(
-            new TokenRevocationEntry(issuer, RevocationSubjectType.SessionId, sid, now, now.AddMinutes(15), null, "replay"),
+            new TokenRevocationEntry(issuer, RevocationSubjectType.SessionId, sid, now, now.AddMinutes(15), RevokedBeforeUtc: null, "replay"),
             ct);
-        (await scope.RevocationStore.IsRevokedAsync(new TokenRevocationCheckContext(issuer, "other-jti", sid, null, now), ct))
+        (await scope.RevocationStore.IsRevokedAsync(new TokenRevocationCheckContext(issuer, "other-jti", sid, UserId: null, now), ct))
             .Should().BeTrue();
 
         var cutoff = now.AddMinutes(10);
@@ -85,10 +85,10 @@ public sealed class SqlServerRevocationAndCleanupIntegrationTests(SqlServerJwtFi
         var expiredMfa = SqlHashHelper.Sha256Hex($"exp-mfa-{Guid.NewGuid():N}");
         var activeMfa = SqlHashHelper.Sha256Hex($"act-mfa-{Guid.NewGuid():N}");
         await scope.MfaStore.StoreAsync(
-            new MfaChallengeRecord(Guid.NewGuid(), expiredMfa, "v1", MfaChallengePurpose.LoginChallenge, "u1", "st", "Email", null, null, 0, 5, 0, null, now.AddMinutes(-10), now.AddMinutes(-1)),
+            new MfaChallengeRecord(Guid.NewGuid(), expiredMfa, "v1", MfaChallengePurpose.LoginChallenge, "u1", "st", "Email", SelectedMethod: null, OtpCodeHash: null, 0, 5, 0, ResendAvailableAtUtc: null, now.AddMinutes(-10), now.AddMinutes(-1)),
             ct);
         await scope.MfaStore.StoreAsync(
-            new MfaChallengeRecord(Guid.NewGuid(), activeMfa, "v1", MfaChallengePurpose.LoginChallenge, "u1", "st", "Email", null, null, 0, 5, 0, null, now, now.AddMinutes(10)),
+            new MfaChallengeRecord(Guid.NewGuid(), activeMfa, "v1", MfaChallengePurpose.LoginChallenge, "u1", "st", "Email", SelectedMethod: null, OtpCodeHash: null, 0, 5, 0, ResendAvailableAtUtc: null, now, now.AddMinutes(10)),
             ct);
 
         var expiredJti = $"exp-jti-{Guid.NewGuid():N}";
@@ -106,7 +106,7 @@ public sealed class SqlServerRevocationAndCleanupIntegrationTests(SqlServerJwtFi
         (await scope.RefreshStore.FindByHashAsync(activeRefresh, ct)).Should().NotBeNull();
         (await scope.MfaStore.FindAsync(expiredMfa, now.AddHours(-1), ct)).Should().BeNull();
         (await scope.MfaStore.FindAsync(activeMfa, now, ct)).Should().NotBeNull();
-        (await scope.RevocationStore.IsRevokedAsync(new TokenRevocationCheckContext("https://sql-integ.example.test", activeJti, null, null, now), ct))
+        (await scope.RevocationStore.IsRevokedAsync(new TokenRevocationCheckContext("https://sql-integ.example.test", activeJti, SessionId: null, UserId: null, now), ct))
             .Should().BeTrue();
     }
 
@@ -187,7 +187,7 @@ public sealed class SqlServerRevocationAndCleanupIntegrationTests(SqlServerJwtFi
         });
 
         var host = await builder.StartAsync(ct);
-        using var scope = host.Services.CreateScope();
+        await using var scope = host.Services.CreateAsyncScope();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<SqlIntegUser>>();
         await userManager.CreateAsync(new SqlIntegUser { UserName = "sql-user" }, "Password123!");
         return host;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using System.Security.Claims;
@@ -22,6 +23,10 @@ namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Services;
 internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuthenticationService<TUser>
     where TUser : class
 {
+    private const string InvalidRequestError = "invalid_request";
+    private const string InvalidGrantError = "invalid_grant";
+    private const string InvalidMfaChallengeError = "invalid_mfa_challenge";
+
     private const int MaxCredentialLength = 256;
 
     private readonly UserManager<TUser> _userManager;
@@ -39,6 +44,10 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
     private readonly TimeProvider _timeProvider;
     private readonly IOptionsMonitor<IdentityJwtOptions> _optionsMonitor;
 
+    [SuppressMessage(
+        "Major Code Smell",
+        "S107:Methods should not have too many parameters",
+        Justification = "The authentication endpoint service coordinates independently replaceable Identity, token, and MFA services through explicit DI.")]
     public IdentityJwtAuthenticationService(
         UserManager<TUser> userManager,
         SignInManager<TUser> signInManager,
@@ -96,7 +105,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         {
             return JwtServiceResult<JwtLoginResponse>.Fail(
                 JwtOperationStatus.InvalidRequest,
-                "invalid_request",
+                InvalidRequestError,
                 "Username and password must be between 1 and 256 characters.");
         }
 
@@ -105,7 +114,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         {
             return JwtServiceResult<JwtLoginResponse>.Fail(
                 JwtOperationStatus.Unauthorized,
-                "invalid_grant",
+                InvalidGrantError,
                 "Invalid credentials.");
         }
 
@@ -117,7 +126,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         {
             return JwtServiceResult<JwtLoginResponse>.Fail(
                 JwtOperationStatus.Unauthorized,
-                "invalid_grant",
+                InvalidGrantError,
                 "Invalid credentials.");
         }
 
@@ -143,7 +152,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         {
             return JwtServiceResult<JwtLoginResponse>.Fail(
                 JwtOperationStatus.InvalidRequest,
-                "invalid_request",
+                InvalidRequestError,
                 "Challenge token, method, and verification code are required.");
         }
 
@@ -162,12 +171,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
                 cancellationToken)
             .ConfigureAwait(false);
 
-        if (lookupError != null)
-        {
-            return lookupError;
-        }
-
-        return await CompleteMfaVerificationAsync(record!, matchedDigest!, method, request.Code, nowUtc, cancellationToken)
+        return lookupError ?? await CompleteMfaVerificationAsync(record!, matchedDigest!, method, request.Code, nowUtc, cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -182,7 +186,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         {
             return JwtServiceResult<JwtMfaResendResponse>.Fail(
                 JwtOperationStatus.InvalidRequest,
-                "invalid_request",
+                InvalidRequestError,
                 "Valid challenge token and Email or Sms method are required.");
         }
 
@@ -194,7 +198,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         {
             return JwtServiceResult<JwtMfaResendResponse>.Fail(
                 JwtOperationStatus.Unauthorized,
-                "invalid_mfa_challenge",
+                InvalidMfaChallengeError,
                 "MFA challenge is invalid or expired.");
         }
 
@@ -210,7 +214,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         {
             return JwtServiceResult<JwtLoginResponse>.Fail(
                 JwtOperationStatus.InvalidRequest,
-                "invalid_request",
+                InvalidRequestError,
                 "Refresh token is required.");
         }
 
@@ -223,7 +227,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         {
             return JwtServiceResult<JwtLoginResponse>.Fail(
                 JwtOperationStatus.Unauthorized,
-                "invalid_grant",
+                InvalidGrantError,
                 "Invalid refresh token.");
         }
 
@@ -232,7 +236,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
             await HandleReplayCascadeAsync(existing.SessionId, nowUtc, options, cancellationToken).ConfigureAwait(false);
             return JwtServiceResult<JwtLoginResponse>.Fail(
                 JwtOperationStatus.Unauthorized,
-                "invalid_grant",
+                InvalidGrantError,
                 "Refresh token replay detected; session revoked.");
         }
 
@@ -240,7 +244,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         {
             return JwtServiceResult<JwtLoginResponse>.Fail(
                 JwtOperationStatus.Unauthorized,
-                "invalid_grant",
+                InvalidGrantError,
                 "Refresh token is expired or revoked.");
         }
 
@@ -248,29 +252,28 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
             .ConfigureAwait(false);
     }
 
-    public async Task<JwtServiceResult<bool>> RevokeAsync(
+    public Task<JwtServiceResult<bool>> RevokeAsync(
         ClaimsPrincipal principal,
         JwtRevokeRequest? request,
         CancellationToken cancellationToken)
     {
-        var userId = JwtSessionIssuer<TUser>.ExtractUserId(principal);
+        var userId = JwtSessionClaims.ExtractUserId(principal);
         if (string.IsNullOrWhiteSpace(userId))
         {
-            return JwtServiceResult<bool>.Fail(JwtOperationStatus.Unauthorized, "unauthorized");
+            return Task.FromResult(JwtServiceResult<bool>.Fail(JwtOperationStatus.Unauthorized, "unauthorized"));
         }
 
         var scope = RevokeScope.Session;
         if (!string.IsNullOrWhiteSpace(request?.Scope) &&
             !Enum.TryParse(request.Scope, ignoreCase: true, out scope))
         {
-            return JwtServiceResult<bool>.Fail(
+            return Task.FromResult(JwtServiceResult<bool>.Fail(
                 JwtOperationStatus.InvalidRequest,
                 "invalid_scope",
-                "Scope must be Token, Session, or AllSessions.");
+                "Scope must be Token, Session, or AllSessions."));
         }
 
-        return await ExecuteRevokeScopeAsync(principal, userId, scope, request?.UpdateSecurityStamp == true, cancellationToken)
-            .ConfigureAwait(false);
+        return ExecuteRevokeScopeAsync(principal, userId, scope, request?.UpdateSecurityStamp == true, cancellationToken);
     }
 
     public async Task<JwtServiceResult<JwtRegisterResponse>> RegisterAsync(
@@ -287,7 +290,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         {
             return JwtServiceResult<JwtRegisterResponse>.Fail(
                 JwtOperationStatus.InvalidRequest,
-                "invalid_request",
+                InvalidRequestError,
                 "Email, username, and password must be between 1 and 256 characters.");
         }
 
@@ -364,7 +367,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         DateTimeOffset nowUtc,
         IdentityJwtOptions options)
     {
-        if (record.ResendAvailableAtUtc.HasValue && record.ResendAvailableAtUtc.Value > nowUtc)
+        if (record.ResendAvailableAtUtc > nowUtc)
         {
             var remaining = (int)Math.Max(1, Math.Ceiling((record.ResendAvailableAtUtc.Value - nowUtc).TotalSeconds));
             return new JwtServiceResult<JwtMfaResendResponse>(
@@ -435,7 +438,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
             null,
             JwtServiceResult<JwtLoginResponse>.Fail(
                 JwtOperationStatus.Unauthorized,
-                "invalid_mfa_challenge",
+                InvalidMfaChallengeError,
                 "MFA challenge is invalid or expired."));
     }
 
@@ -475,7 +478,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
             await _challengeStore.ConsumeAsync(matchedDigest, nowUtc, cancellationToken).ConfigureAwait(false);
             return JwtServiceResult<JwtLoginResponse>.Fail(
                 JwtOperationStatus.Unauthorized,
-                "invalid_grant",
+                InvalidGrantError,
                 "User is no longer eligible to sign in.");
         }
 
@@ -503,7 +506,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         {
             return JwtServiceResult<JwtLoginResponse>.Fail(
                 JwtOperationStatus.Unauthorized,
-                "invalid_mfa_challenge",
+                InvalidMfaChallengeError,
                 "MFA challenge was already consumed.");
         }
 
@@ -563,7 +566,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         {
             return JwtServiceResult<JwtMfaResendResponse>.Fail(
                 JwtOperationStatus.Unauthorized,
-                "invalid_mfa_challenge",
+                InvalidMfaChallengeError,
                 "User is no longer eligible.");
         }
 
@@ -581,7 +584,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         CancellationToken cancellationToken)
     {
         var rawOtp = _secretHasher.GenerateSixDigitCode();
-        var otpScope = string.Create(CultureInfo.InvariantCulture, $"login:{record.ChallengeId}:{method}");
+        var otpScope = $"login:{record.ChallengeId}:{method}";
         var hashedOtp = _secretHasher.HashScopedCode(otpScope, rawOtp);
         var nextResendAt = nowUtc + options.Mfa.ResendCooldown;
 
@@ -606,7 +609,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
 
             return JwtServiceResult<JwtMfaResendResponse>.Fail(
                 JwtOperationStatus.Unauthorized,
-                "invalid_mfa_challenge",
+                InvalidMfaChallengeError,
                 "MFA challenge expired.");
         }
 
@@ -646,7 +649,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
                 .ConfigureAwait(false);
             return JwtServiceResult<JwtLoginResponse>.Fail(
                 JwtOperationStatus.Unauthorized,
-                "invalid_grant",
+                InvalidGrantError,
                 "Account state invalidated refresh session.");
         }
 
@@ -699,7 +702,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
             await HandleReplayCascadeAsync(existing.SessionId, nowUtc, options, cancellationToken).ConfigureAwait(false);
             return JwtServiceResult<JwtLoginResponse>.Fail(
                 JwtOperationStatus.Unauthorized,
-                "invalid_grant",
+                InvalidGrantError,
                 "Refresh token replay detected; session revoked.");
         }
 
@@ -707,7 +710,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         {
             return JwtServiceResult<JwtLoginResponse>.Fail(
                 JwtOperationStatus.Unauthorized,
-                "invalid_grant",
+                InvalidGrantError,
                 "Refresh token could not be rotated.");
         }
 
@@ -757,10 +760,10 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
             nowUtc,
             nextRefreshExpiry,
             existing.SessionExpiresAtUtc,
-            null,
-            null,
-            null,
-            null);
+            ConsumedAtUtc: null,
+            ReplacedByTokenHash: null,
+            RevokedAtUtc: null,
+            RevocationReason: null);
 
         return (newRawRefreshToken, currentUserId, replacement);
     }
@@ -774,8 +777,8 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
     {
         var nowUtc = _timeProvider.GetUtcNow();
         var options = _optionsMonitor.CurrentValue;
-        var sessionId = JwtSessionIssuer<TUser>.ExtractSessionId(principal);
-        var jti = JwtSessionIssuer<TUser>.ExtractJwtId(principal);
+        var sessionId = JwtSessionClaims.ExtractSessionId(principal);
+        var jti = JwtSessionClaims.ExtractJwtId(principal);
         var tokenExpUtc = ExtractExpirationOrFallback(principal, nowUtc + options.AccessTokenLifetime);
         var retentionExpiryUtc = tokenExpUtc + options.ClockSkew;
 
@@ -812,10 +815,10 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         }
 
         await _revocationStore.RevokeAsync(
-                new TokenRevocationEntry(issuer, RevocationSubjectType.Jti, jti, nowUtc, retentionExpiryUtc, null, "RevokeToken"),
+                new TokenRevocationEntry(issuer, RevocationSubjectType.Jti, jti, nowUtc, retentionExpiryUtc, RevokedBeforeUtc: null, "RevokeToken"),
                 cancellationToken)
             .ConfigureAwait(false);
-        return JwtServiceResult<bool>.Success(true);
+        return JwtServiceResult<bool>.Success(value: true);
     }
 
     private async Task<JwtServiceResult<bool>> RevokeCurrentSessionAsync(
@@ -836,19 +839,19 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         {
             await _refreshTokenStore.RevokeSessionAsync(sessionId, nowUtc, "Logout", cancellationToken).ConfigureAwait(false);
             await _revocationStore.RevokeAsync(
-                    new TokenRevocationEntry(options.Issuer, RevocationSubjectType.SessionId, sessionId, nowUtc, sessionRetentionUtc, null, "Logout"),
+                    new TokenRevocationEntry(options.Issuer, RevocationSubjectType.SessionId, sessionId, nowUtc, sessionRetentionUtc, RevokedBeforeUtc: null, "Logout"),
                     cancellationToken)
                 .ConfigureAwait(false);
         }
         else if (!string.IsNullOrWhiteSpace(jti))
         {
             await _revocationStore.RevokeAsync(
-                    new TokenRevocationEntry(options.Issuer, RevocationSubjectType.Jti, jti, nowUtc, sessionRetentionUtc, null, "Logout"),
+                    new TokenRevocationEntry(options.Issuer, RevocationSubjectType.Jti, jti, nowUtc, sessionRetentionUtc, RevokedBeforeUtc: null, "Logout"),
                     cancellationToken)
                 .ConfigureAwait(false);
         }
 
-        return JwtServiceResult<bool>.Success(true);
+        return JwtServiceResult<bool>.Success(value: true);
     }
 
     private async Task<JwtServiceResult<bool>> RevokeAllSessionsForUserAsync(
@@ -870,7 +873,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
             }
         }
 
-        return JwtServiceResult<bool>.Success(true);
+        return JwtServiceResult<bool>.Success(value: true);
     }
 
     private async Task<JwtServiceResult<JwtLoginResponse>> CreateMfaChallengeResponseAsync(
@@ -916,12 +919,12 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
             userId,
             securityStamp,
             nameof(MfaMethodType.Authenticator),
-            null,
-            null,
+            SelectedMethod: null,
+            OtpCodeHash: null,
             0,
             options.Mfa.MaxChallengeAttempts,
             0,
-            null,
+            ResendAvailableAtUtc: null,
             nowUtc,
             nowUtc + options.Mfa.ChallengeLifetime);
 
@@ -948,7 +951,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         IdentityJwtOptions options,
         CancellationToken cancellationToken)
     {
-        var availableMethodNames = enabledMethods.Select(m => m.ToString()).ToList();
+        var availableMethodNames = enabledMethods.ConvertAll(m => m.ToString());
         if (options.Mfa.AllowRecoveryCodes && await _userManager.CountRecoveryCodesAsync(user).ConfigureAwait(false) > 0)
         {
             availableMethodNames.Add(nameof(MfaMethodType.RecoveryCode));
@@ -966,7 +969,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         if (defaultMethod is MfaMethodType.Email or MfaMethodType.Sms)
         {
             rawInitialOtp = _secretHasher.GenerateSixDigitCode();
-            var otpScope = string.Create(CultureInfo.InvariantCulture, $"login:{challengeId}:{defaultMethod}");
+            var otpScope = $"login:{challengeId}:{defaultMethod}";
             var otpHashed = _secretHasher.HashScopedCode(otpScope, rawInitialOtp);
             initialOtpHash = otpHashed.HashHex;
             hashKeyId = otpHashed.KeyId;
@@ -1068,13 +1071,13 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         }
 
         var normalized = TotpCodeHelper.NormalizeCode(rawCode);
-        var otpScope = string.Create(CultureInfo.InvariantCulture, $"login:{record.ChallengeId}:{method}");
+        var otpScope = $"login:{record.ChallengeId}:{method}";
         if (!_secretHasher.VerifyScopedCode(otpScope, normalized, record.OtpCodeHash, record.HashKeyId))
         {
             return (false, string.Empty);
         }
 
-        var replayScope = string.Create(CultureInfo.InvariantCulture, $"{record.UserId}:{method}:{record.ChallengeId}:{normalized}");
+        var replayScope = $"{record.UserId}:{method}:{record.ChallengeId}:{normalized}";
         var replayHash = _secretHasher.HashScopedCode("otp-replay", replayScope);
         var recorded = await _challengeStore.TryRecordUsedOtpAsync(
                 replayHash.HashHex,
@@ -1165,7 +1168,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
                     sessionId,
                     nowUtc,
                     nowUtc + options.AccessTokenLifetime + options.ClockSkew,
-                    null,
+                    RevokedBeforeUtc: null,
                     "refresh_token_replay"),
                 cancellationToken)
             .ConfigureAwait(false);

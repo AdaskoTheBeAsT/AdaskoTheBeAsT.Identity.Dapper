@@ -1,3 +1,4 @@
+using System.Globalization;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Mfa;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.IntegrationTest.Fixtures;
 using AwesomeAssertions;
@@ -26,7 +27,7 @@ public sealed class SqlServerMfaChallengeStoreIntegrationTests(SqlServerJwtFixtu
             "stamp-mfa",
             "Authenticator,Email",
             "Authenticator",
-            null,
+            OtpCodeHash: null,
             AttemptCount: 0,
             MaxAttempts: 5,
             ResendCount: 0,
@@ -93,11 +94,11 @@ public sealed class SqlServerMfaChallengeStoreIntegrationTests(SqlServerJwtFixtu
                 "stamp",
                 "Email",
                 "Email",
-                null,
+                OtpCodeHash: null,
                 0,
                 5,
                 0,
-                null,
+                ResendAvailableAtUtc: null,
                 now,
                 now.AddMinutes(5)),
             ct);
@@ -128,9 +129,9 @@ public sealed class SqlServerMfaChallengeStoreIntegrationTests(SqlServerJwtFixtu
     {
         var resendResults = await Task.WhenAll(
             Enumerable.Range(0, 16).Select(i => (i % 2 == 0 ? first : second).UpdateOtpStateAsync(
-                challengeHash, "Email", SqlHashHelper.Sha256Hex($"resend-{i}"), "v2", 2, now.AddSeconds(60), now, cancellationToken)));
+                challengeHash, "Email", SqlHashHelper.Sha256Hex(string.Create(CultureInfo.InvariantCulture, $"resend-{i}")), "v2", 2, now.AddSeconds(60), now, cancellationToken)));
         resendResults.Count(won => won).Should().Be(1);
-        var winnerHash = SqlHashHelper.Sha256Hex($"resend-{Array.IndexOf(resendResults, true)}");
+        var winnerHash = SqlHashHelper.Sha256Hex(string.Create(CultureInfo.InvariantCulture, $"resend-{Array.IndexOf(resendResults, value: true)}"));
         var resent = await first.FindAsync(challengeHash, now, cancellationToken);
         resent!.OtpCodeHash.Should().Be(winnerHash);
     }

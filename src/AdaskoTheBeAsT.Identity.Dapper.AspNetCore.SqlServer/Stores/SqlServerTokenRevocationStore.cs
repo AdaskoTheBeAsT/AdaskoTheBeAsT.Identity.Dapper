@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Revocation;
@@ -118,9 +117,7 @@ public sealed class SqlServerTokenRevocationStore : ITokenRevocationStore
 
         var table = GetQualifiedTable();
         var nowUtc = _timeProvider.GetUtcNow();
-        var sql = string.Create(
-            CultureInfo.InvariantCulture,
-            $"DELETE TOP (@BatchSize) FROM {table} WHERE [ExpiresAtUtc] <= @NowUtc;");
+        var sql = BuildPruneSql(table);
 
         var connection = _connectionFactory.CreateConnection();
         await using (connection.ConfigureAwait(false))
@@ -134,6 +131,9 @@ public sealed class SqlServerTokenRevocationStore : ITokenRevocationStore
                 .ConfigureAwait(false);
         }
     }
+
+    private static string BuildPruneSql(string table) =>
+        $"DELETE TOP (@BatchSize) FROM {table} WHERE [ExpiresAtUtc] <= @NowUtc;";
 
     private static string BuildMergeSql(string table) =>
         $"""

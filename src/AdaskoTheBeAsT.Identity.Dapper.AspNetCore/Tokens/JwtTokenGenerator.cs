@@ -97,7 +97,7 @@ public sealed class JwtTokenGenerator : IJwtTokenGenerator
 
         var handler = new JsonWebTokenHandler();
         var encoded = handler.CreateToken(descriptor);
-        var expiresInSeconds = (int)Math.Max(1, Math.Round(_options.AccessTokenLifetime.TotalSeconds));
+        var expiresInSeconds = (int)Math.Max(1, Math.Round(_options.AccessTokenLifetime.TotalSeconds, MidpointRounding.ToEven));
 
         return new IssuedAccessToken(
             encoded,

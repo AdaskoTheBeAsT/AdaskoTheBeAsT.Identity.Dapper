@@ -211,7 +211,7 @@ internal sealed class SqliteUserFolderStore<TKey>(
             : Task.FromResult(UserDataStatus.InvalidInput);
 
     public Task<UserDataStatus> ClearItemsAsync(TKey ownerId, Guid folderId, CancellationToken cancellationToken = default)
-        => RemoveItemsAsync(ownerId, folderId, null, cancellationToken);
+        => RemoveItemsAsync(ownerId, folderId, entity: null, cancellationToken);
 
     private static string? FormatId(Guid? folderId) => folderId?.ToString("D");
 
@@ -277,7 +277,8 @@ internal sealed class SqliteUserFolderStore<TKey>(
     {
         var connection = await SqliteUserDataConnection.OpenAsync(connectionProvider, cancellationToken).ConfigureAwait(false);
         await using var disposeConnection = connection.ConfigureAwait(false);
-        using var transaction = connection.BeginTransaction(deferred: true);
+        var transaction = connection.BeginTransaction(deferred: true);
+        await using var disposeTransaction = transaction.ConfigureAwait(false);
         var args = new { Owner = SqliteUserDataConnection.UserKey(ownerId), FolderId = FormatId(folderId) };
         FolderRow? folder = null;
         if (folderId is not null)
@@ -319,7 +320,8 @@ internal sealed class SqliteUserFolderStore<TKey>(
         await using var disposeConnection = connection.ConfigureAwait(false);
 
         // SQLite serializes writers across processes before the folder checks run.
-        using var transaction = connection.BeginTransaction(deferred: false);
+        var transaction = connection.BeginTransaction(deferred: false);
+        await using var disposeTransaction = transaction.ConfigureAwait(false);
         var operation = action?.Invoke(connection, transaction) ?? throw new ArgumentNullException(nameof(action));
         var result = await operation.ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);

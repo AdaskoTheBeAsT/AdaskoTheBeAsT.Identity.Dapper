@@ -4,6 +4,4 @@ using Microsoft.AspNetCore.Identity;
 namespace JwtSpa.Api;
 
 [InsertOwnId]
-public sealed class ApplicationUser : IdentityUser<Guid>
-{
-}
+public sealed class ApplicationUser : IdentityUser<Guid>;

@@ -26,7 +26,7 @@ internal sealed class RelationalDatabase(
         await using (connection.ConfigureAwait(false))
         {
             await EnsureOpenAsync(connection, ct).ConfigureAwait(false);
-            return await read(new RelationalSession(connection, null, Dialect, ct)).ConfigureAwait(false);
+            return await read(new RelationalSession(connection, transaction: null, Dialect, ct)).ConfigureAwait(false);
         }
     }
 

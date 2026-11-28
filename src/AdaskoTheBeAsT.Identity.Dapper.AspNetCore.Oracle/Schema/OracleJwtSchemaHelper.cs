@@ -12,7 +12,7 @@ public static class OracleJwtSchemaHelper
         configurePayload: parameter => ((OracleParameter)parameter).OracleDbType = OracleDbType.Clob);
 
     public static IReadOnlyList<string> BuildSchemaStatements(IdentityJwtOracleOptions options) =>
-        RelationalSchema.Statements(CreateDatabase(options, null, TimeProvider.System, validateConnection: false));
+        RelationalSchema.Statements(CreateDatabase(options, services: null, TimeProvider.System, validateConnection: false));
 
     public static Task EnsureSchemaAndTablesAsync(
         IdentityJwtOracleOptions options,

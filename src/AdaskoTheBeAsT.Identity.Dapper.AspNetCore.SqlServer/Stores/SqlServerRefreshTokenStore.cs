@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
-using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -69,9 +68,7 @@ public sealed class SqlServerRefreshTokenStore : IRefreshTokenStore
         }
 
         var table = GetQualifiedTable();
-        var sql = string.Create(
-            CultureInfo.InvariantCulture,
-            $"SELECT TOP (1) {ColumnsList} FROM {table} WHERE [TokenHash] = @TokenHash;");
+        var sql = BuildSelectByHashSql(table);
 
         var connection = _connectionFactory.CreateConnection();
         await using (connection.ConfigureAwait(false))
@@ -94,7 +91,7 @@ public sealed class SqlServerRefreshTokenStore : IRefreshTokenStore
         ArgumentNullException.ThrowIfNull(replacement);
         if (string.IsNullOrWhiteSpace(currentTokenHash))
         {
-            return new RefreshTokenRotationResult(RefreshTokenRotationStatus.NotFoundOrExpired, null, null);
+            return new RefreshTokenRotationResult(RefreshTokenRotationStatus.NotFoundOrExpired, ExistingRecord: null, ReplacementRecord: null);
         }
 
         var table = GetQualifiedTable();
@@ -112,7 +109,7 @@ public sealed class SqlServerRefreshTokenStore : IRefreshTokenStore
             }
             catch (SqlException ex) when (ex.Number == SqlDeadlockErrorNumber)
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(10 * (attempt + 1)), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromMilliseconds(10 * (attempt + 1)), _timeProvider, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -137,9 +134,7 @@ public sealed class SqlServerRefreshTokenStore : IRefreshTokenStore
         }
 
         var table = GetQualifiedTable();
-        var sql = string.Create(
-            CultureInfo.InvariantCulture,
-            $"UPDATE {table} SET [RevokedAtUtc] = @NowUtc, [RevocationReason] = @Reason WHERE [SessionId] = @SessionId AND [RevokedAtUtc] IS NULL;");
+        var sql = BuildRevokeSessionSql(table);
 
         var connection = _connectionFactory.CreateConnection();
         await using (connection.ConfigureAwait(false))
@@ -166,9 +161,7 @@ public sealed class SqlServerRefreshTokenStore : IRefreshTokenStore
         }
 
         var table = GetQualifiedTable();
-        var sql = string.Create(
-            CultureInfo.InvariantCulture,
-            $"UPDATE {table} SET [RevokedAtUtc] = @NowUtc, [RevocationReason] = @Reason OUTPUT INSERTED.[SessionId] WHERE [UserId] = @UserId AND [RevokedAtUtc] IS NULL;");
+        var sql = BuildRevokeUserSessionsSql(table);
 
         var connection = _connectionFactory.CreateConnection();
         await using (connection.ConfigureAwait(false))
@@ -196,9 +189,7 @@ public sealed class SqlServerRefreshTokenStore : IRefreshTokenStore
 
         var table = GetQualifiedTable();
         var nowUtc = _timeProvider.GetUtcNow();
-        var sql = string.Create(
-            CultureInfo.InvariantCulture,
-            $"DELETE TOP (@BatchSize) FROM {table} WHERE [ExpiresAtUtc] <= @NowUtc OR [SessionExpiresAtUtc] <= @NowUtc;");
+        var sql = BuildPruneSql(table);
 
         var connection = _connectionFactory.CreateConnection();
         await using (connection.ConfigureAwait(false))
@@ -222,9 +213,7 @@ public sealed class SqlServerRefreshTokenStore : IRefreshTokenStore
         DateTimeOffset nowUtc,
         CancellationToken cancellationToken)
     {
-        var selectSql = string.Create(
-            CultureInfo.InvariantCulture,
-            $"SELECT TOP (1) {ColumnsList} FROM {table} WITH (XLOCK, ROWLOCK, HOLDLOCK) WHERE [TokenHash] = @TokenHash;");
+        var selectSql = BuildSelectForRotationSql(table);
 
         var row = await connection.QuerySingleOrDefaultAsync<RefreshTokenRow>(
                 new CommandDefinition(
@@ -236,15 +225,13 @@ public sealed class SqlServerRefreshTokenStore : IRefreshTokenStore
 
         if (row == null)
         {
-            return new RefreshTokenRotationResult(RefreshTokenRotationStatus.NotFoundOrExpired, null, null);
+            return new RefreshTokenRotationResult(RefreshTokenRotationStatus.NotFoundOrExpired, ExistingRecord: null, ReplacementRecord: null);
         }
 
         var current = row.ToRecord();
         if (current.ConsumedAtUtc.HasValue)
         {
-            var revokeReplaySql = string.Create(
-                CultureInfo.InvariantCulture,
-                $"UPDATE {table} WITH (UPDLOCK, ROWLOCK) SET [RevokedAtUtc] = @NowUtc, [RevocationReason] = N'refresh_token_replay' WHERE [SessionId] = @SessionId AND [RevokedAtUtc] IS NULL;");
+            var revokeReplaySql = BuildRevokeReplayedSessionSql(table);
             await connection.ExecuteAsync(
                     new CommandDefinition(
                         revokeReplaySql,
@@ -252,17 +239,17 @@ public sealed class SqlServerRefreshTokenStore : IRefreshTokenStore
                         transaction: transaction,
                         cancellationToken: cancellationToken))
                 .ConfigureAwait(false);
-            return new RefreshTokenRotationResult(RefreshTokenRotationStatus.Replayed, current, null);
+            return new RefreshTokenRotationResult(RefreshTokenRotationStatus.Replayed, current, ReplacementRecord: null);
         }
 
         if (current.RevokedAtUtc.HasValue)
         {
-            return new RefreshTokenRotationResult(RefreshTokenRotationStatus.Revoked, current, null);
+            return new RefreshTokenRotationResult(RefreshTokenRotationStatus.Revoked, current, ReplacementRecord: null);
         }
 
         if (current.ExpiresAtUtc <= nowUtc || current.SessionExpiresAtUtc <= nowUtc)
         {
-            return new RefreshTokenRotationResult(RefreshTokenRotationStatus.NotFoundOrExpired, current, null);
+            return new RefreshTokenRotationResult(RefreshTokenRotationStatus.NotFoundOrExpired, current, ReplacementRecord: null);
         }
 
         return await ConsumeAndInsertReplacementAsync(connection, transaction, table, current, replacement, nowUtc, cancellationToken)
@@ -278,9 +265,7 @@ public sealed class SqlServerRefreshTokenStore : IRefreshTokenStore
         DateTimeOffset nowUtc,
         CancellationToken cancellationToken)
     {
-        var consumeSql = string.Create(
-            CultureInfo.InvariantCulture,
-            $"UPDATE {table} SET [ConsumedAtUtc] = @NowUtc, [ReplacedByTokenHash] = @ReplacementHash WHERE [TokenHash] = @TokenHash AND [ConsumedAtUtc] IS NULL AND [RevokedAtUtc] IS NULL;");
+        var consumeSql = BuildConsumeForRotationSql(table);
 
         var affected = await connection.ExecuteAsync(
                 new CommandDefinition(
@@ -292,7 +277,7 @@ public sealed class SqlServerRefreshTokenStore : IRefreshTokenStore
 
         if (affected != 1)
         {
-            return new RefreshTokenRotationResult(RefreshTokenRotationStatus.Replayed, current, null);
+            return new RefreshTokenRotationResult(RefreshTokenRotationStatus.Replayed, current, ReplacementRecord: null);
         }
 
         var insertSql = BuildInsertSql(table);
@@ -313,10 +298,29 @@ public sealed class SqlServerRefreshTokenStore : IRefreshTokenStore
         return new RefreshTokenRotationResult(RefreshTokenRotationStatus.Rotated, consumed, replacement);
     }
 
+    private static string BuildSelectByHashSql(string table) =>
+        $"SELECT TOP (1) {ColumnsList} FROM {table} WHERE [TokenHash] = @TokenHash;";
+
+    private static string BuildRevokeSessionSql(string table) =>
+        $"UPDATE {table} SET [RevokedAtUtc] = @NowUtc, [RevocationReason] = @Reason WHERE [SessionId] = @SessionId AND [RevokedAtUtc] IS NULL;";
+
+    private static string BuildRevokeUserSessionsSql(string table) =>
+        $"UPDATE {table} SET [RevokedAtUtc] = @NowUtc, [RevocationReason] = @Reason OUTPUT INSERTED.[SessionId] WHERE [UserId] = @UserId AND [RevokedAtUtc] IS NULL;";
+
+    private static string BuildPruneSql(string table) =>
+        $"DELETE TOP (@BatchSize) FROM {table} WHERE [ExpiresAtUtc] <= @NowUtc OR [SessionExpiresAtUtc] <= @NowUtc;";
+
+    private static string BuildSelectForRotationSql(string table) =>
+        $"SELECT TOP (1) {ColumnsList} FROM {table} WITH (XLOCK, ROWLOCK, HOLDLOCK) WHERE [TokenHash] = @TokenHash;";
+
+    private static string BuildRevokeReplayedSessionSql(string table) =>
+        $"UPDATE {table} WITH (UPDLOCK, ROWLOCK) SET [RevokedAtUtc] = @NowUtc, [RevocationReason] = N'refresh_token_replay' WHERE [SessionId] = @SessionId AND [RevokedAtUtc] IS NULL;";
+
+    private static string BuildConsumeForRotationSql(string table) =>
+        $"UPDATE {table} SET [ConsumedAtUtc] = @NowUtc, [ReplacedByTokenHash] = @ReplacementHash WHERE [TokenHash] = @TokenHash AND [ConsumedAtUtc] IS NULL AND [RevokedAtUtc] IS NULL;";
+
     private static string BuildInsertSql(string table) =>
-        string.Create(
-            CultureInfo.InvariantCulture,
-            $"INSERT INTO {table} ({ColumnsList}) VALUES (@Id, @TokenHash, @HashKeyId, @SessionId, @UserId, @SecurityStamp, @AuthenticationMethods, @IssuedAtUtc, @ExpiresAtUtc, @SessionExpiresAtUtc, @ConsumedAtUtc, @ReplacedByTokenHash, @RevokedAtUtc, @RevocationReason);");
+        $"INSERT INTO {table} ({ColumnsList}) VALUES (@Id, @TokenHash, @HashKeyId, @SessionId, @UserId, @SecurityStamp, @AuthenticationMethods, @IssuedAtUtc, @ExpiresAtUtc, @SessionExpiresAtUtc, @ConsumedAtUtc, @ReplacedByTokenHash, @RevokedAtUtc, @RevocationReason);";
 
     private static string BuildUpsertSql(string table) =>
         $"""

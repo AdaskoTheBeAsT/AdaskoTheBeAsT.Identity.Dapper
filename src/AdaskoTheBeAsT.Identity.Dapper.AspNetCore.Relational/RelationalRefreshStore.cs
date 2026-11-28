@@ -27,7 +27,7 @@ internal sealed class RelationalRefreshStore(RelationalDatabase database) : IRef
         ArgumentNullException.ThrowIfNull(replacement);
         if (string.IsNullOrWhiteSpace(currentTokenHash))
         {
-            return Task.FromResult(new RefreshTokenRotationResult(RefreshTokenRotationStatus.NotFoundOrExpired, null, null));
+            return Task.FromResult(new RefreshTokenRotationResult(RefreshTokenRotationStatus.NotFoundOrExpired, ExistingRecord: null, ReplacementRecord: null));
         }
 
         return database.WriteAsync(Partition, session => RotateCoreAsync(session, currentTokenHash, replacement, nowUtc), cancellationToken);
@@ -71,23 +71,23 @@ internal sealed class RelationalRefreshStore(RelationalDatabase database) : IRef
         var current = await FindAsync(session, currentTokenHash).ConfigureAwait(false);
         if (current == null)
         {
-            return new RefreshTokenRotationResult(RefreshTokenRotationStatus.NotFoundOrExpired, null, null);
+            return new RefreshTokenRotationResult(RefreshTokenRotationStatus.NotFoundOrExpired, ExistingRecord: null, ReplacementRecord: null);
         }
 
         if (current.ConsumedAtUtc.HasValue)
         {
             await RevokeAsync(session, "scope_key", RelationalRows.Key(current.SessionId), now, "refresh_token_replay").ConfigureAwait(false);
-            return new RefreshTokenRotationResult(RefreshTokenRotationStatus.Replayed, current, null);
+            return new RefreshTokenRotationResult(RefreshTokenRotationStatus.Replayed, current, ReplacementRecord: null);
         }
 
         if (current.RevokedAtUtc.HasValue)
         {
-            return new RefreshTokenRotationResult(RefreshTokenRotationStatus.Revoked, current, null);
+            return new RefreshTokenRotationResult(RefreshTokenRotationStatus.Revoked, current, ReplacementRecord: null);
         }
 
         if (Expiry(current) <= now.UtcTicks)
         {
-            return new RefreshTokenRotationResult(RefreshTokenRotationStatus.NotFoundOrExpired, current, null);
+            return new RefreshTokenRotationResult(RefreshTokenRotationStatus.NotFoundOrExpired, current, ReplacementRecord: null);
         }
 
         if (!string.Equals(current.UserId, replacement.UserId, StringComparison.Ordinal) ||
@@ -134,8 +134,7 @@ internal sealed class RelationalRefreshStore(RelationalDatabase database) : IRef
             key,
             record,
             Expiry(record),
-            RelationalRows.Key(record.SessionId),
-            RelationalRows.Key(record.UserId)).ConfigureAwait(false);
+            new RelationalRows.IndexValues(Scope: RelationalRows.Key(record.SessionId), Owner: RelationalRows.Key(record.UserId))).ConfigureAwait(false);
         if (record.RevokedAtUtc is { } revoked)
         {
             await RevokeAsync(session, "row_key", key, revoked, record.RevocationReason).ConfigureAwait(false);

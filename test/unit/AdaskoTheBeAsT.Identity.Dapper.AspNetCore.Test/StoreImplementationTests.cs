@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Security.Claims;
+using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Claims;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.DependencyInjection;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Mfa;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Options;
@@ -16,6 +19,40 @@ namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Test;
 public sealed class StoreImplementationTests
 {
     [Fact]
+    public async Task ClaimCatalogUpdatesExistingDefinitionsAndHonorsInactiveKindsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var store = new InMemoryJwtClaimCatalogStore();
+        var kind = await store.UpsertClaimKindAsync(new ClaimKindUpsertRequest("Workspace", IncludeInAccessToken: true), ct);
+        var definition = await store.UpsertClaimDefinitionAsync(new ClaimDefinitionUpsertRequest(kind.Name, "workspace_id"), ct);
+        var claims = new List<Claim> { new("WORKSPACE_ID", "7"), new("workspace_id", "7"), new("unknown", "ignored") };
+        store.SetUserClaims("user-1", claims);
+        claims.Clear();
+
+        var resolved = await store.GetUserClaimsForTransformationAsync("user-1", allowedKindNames: null, ct);
+        resolved.Should().ContainSingle().Which.ClaimValue.Should().Be("7");
+
+        var updated = await store.UpsertClaimDefinitionAsync(
+            new ClaimDefinitionUpsertRequest("workspace", "WORKSPACE_ID", ClaimValueTypes.Integer, IsActive: false),
+            ct);
+        updated.Id.Should().Be(definition.Id);
+        updated.ValueType.Should().Be(ClaimValueTypes.Integer);
+        (await store.GetClaimDefinitionsAsync("WORKSPACE", includeInactive: false, ct)).Should().BeEmpty();
+        (await store.GetClaimDefinitionsAsync("WORKSPACE", includeInactive: true, ct)).Should().ContainSingle().Which.Should().Be(updated);
+        (await store.GetUserClaimsForTransformationAsync("user-1", allowedKindNames: null, ct)).Should().BeEmpty();
+
+        await store.UpsertClaimDefinitionAsync(new ClaimDefinitionUpsertRequest(kind.Name, "workspace_id"), ct);
+        var inactiveKind = await store.UpsertClaimKindAsync(new ClaimKindUpsertRequest("workspace", IsActive: false), ct);
+        inactiveKind.Id.Should().Be(kind.Id);
+        (await store.GetClaimKindsAsync(includeInactive: false, ct)).Should().NotContain(k => k.Id == kind.Id);
+        (await store.GetClaimDefinitionsAsync("workspace", includeInactive: false, ct)).Should().BeEmpty();
+
+        await store.UpsertClaimKindAsync(new ClaimKindUpsertRequest(kind.Name), ct);
+        store.RemoveUserClaims("user-1");
+        (await store.GetUserClaimsForTransformationAsync("user-1", allowedKindNames: null, ct)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task InMemoryRefreshStoreRotatesAtomicallyUnderSixteenWayParallelRaceAsync()
     {
         var time = new AdjustableTimeProvider();
@@ -32,7 +69,7 @@ public sealed class StoreImplementationTests
                 async () =>
                 {
                     barrier.SignalAndWait(ct);
-                    var replacement = CreateRefreshRecord($"hash-child-{i}", "sid-race", "uid-1", now);
+                    var replacement = CreateRefreshRecord(string.Create(CultureInfo.InvariantCulture, $"hash-child-{i}"), "sid-race", "uid-1", now);
                     return await store.RotateAsync("hash-parent", replacement, now, ct);
                 },
                 ct))
@@ -70,7 +107,35 @@ public sealed class StoreImplementationTests
 
         time.Advance(TimeSpan.FromDays(40));
         var pruned = await store.PruneExpiredAsync(10, ct);
-        pruned.Should().BeGreaterThan(0);
+        pruned.Should().BePositive();
+    }
+
+    [Fact]
+    public async Task InMemoryMfaStoreReplacesRecordsEvictsOldestAndPrunesInBatchesAsync()
+    {
+        var time = new AdjustableTimeProvider();
+        var options = new IdentityJwtOptions();
+        options.Mfa.InMemoryChallengeCapacity = 2;
+        var store = new InMemoryMfaChallengeStore(time, MSOptions.Create(options));
+        var ct = TestContext.Current.CancellationToken;
+        var now = time.GetUtcNow();
+        var original = CreateEmailChallenge(now);
+        var replacement = original with { AttemptCount = 1 };
+        var second = original with { TokenHash = "second", ExpiresAtUtc = now.AddMinutes(2) };
+        var third = original with { TokenHash = "third", ExpiresAtUtc = now.AddMinutes(3) };
+
+        await store.StoreAsync(original, ct);
+        await store.StoreAsync(second, ct);
+        await store.StoreAsync(replacement, ct);
+        (await store.FindAsync(original.TokenHash, now, ct)).Should().Be(replacement);
+        await store.StoreAsync(third, ct);
+        (await store.FindAsync(original.TokenHash, now, ct)).Should().BeNull();
+
+        time.Advance(TimeSpan.FromMinutes(3));
+        (await store.PruneExpiredAsync(batchSize: 0, ct)).Should().Be(0);
+        (await store.PruneExpiredAsync(batchSize: 1, ct)).Should().Be(1);
+        (await store.PruneExpiredAsync(batchSize: 1, ct)).Should().Be(1);
+        (await store.PruneExpiredAsync(batchSize: 1, ct)).Should().Be(0);
     }
 
     [Theory]
@@ -155,17 +220,17 @@ public sealed class StoreImplementationTests
         var resends = await RunConcurrentOperationsAsync(
             first,
             second,
-            ct,
             (store, i) => store.UpdateOtpStateAsync(
-                record.TokenHash, "Email", $"otp-{i}", "v1", 1, now.AddMinutes(2), nowAfterCooldown, ct));
+                record.TokenHash, "Email", string.Create(CultureInfo.InvariantCulture, $"otp-{i}"), "v1", 1, now.AddMinutes(2), nowAfterCooldown, ct),
+            ct);
         resends.Count(won => won).Should().Be(1);
-        var winner = Array.IndexOf(resends, true);
+        var winner = Array.IndexOf(resends, value: true);
         var current = await first.FindAsync(record.TokenHash, nowAfterCooldown, ct);
         current!.OtpCodeHash.Should().Be($"otp-{winner}");
         current.ResendCount.Should().Be(1);
 
         var attempts = await RunConcurrentOperationsAsync(
-            first, second, ct, (store, _) => store.IncrementAttemptAsync(record.TokenHash, nowAfterCooldown, ct));
+            first, second, (store, _) => store.IncrementAttemptAsync(record.TokenHash, nowAfterCooldown, ct), ct);
         attempts.Where(a => a.Status == MfaChallengeAttemptStatus.Allowed)
             .Select(a => a.Record!.AttemptCount).Order().Should().Equal(1, 2, 3, 4, 5);
         attempts.Count(a => a.Status == MfaChallengeAttemptStatus.Exhausted).Should().Be(1);
@@ -174,11 +239,11 @@ public sealed class StoreImplementationTests
         var another = record with { TokenHash = "second-challenge", ChallengeId = Guid.NewGuid() };
         await first.StoreAsync(another, ct);
         var consumed = await RunConcurrentOperationsAsync(
-            first, second, ct, (store, _) => store.ConsumeAsync(another.TokenHash, now, ct));
+            first, second, (store, _) => store.ConsumeAsync(another.TokenHash, now, ct), ct);
         consumed.Count(won => won).Should().Be(1);
 
         var replay = await RunConcurrentOperationsAsync(
-            first, second, ct, (store, _) => store.TryRecordUsedOtpAsync("guard", "v1", "user-1", now, now.AddSeconds(90), ct));
+            first, second, (store, _) => store.TryRecordUsedOtpAsync("guard", "v1", "user-1", now, now.AddSeconds(90), ct), ct);
         replay.Count(won => won).Should().Be(1);
         (await second.TryRecordUsedOtpAsync("guard", "v1", "user-1", now.AddSeconds(90), now.AddMinutes(3), ct))
             .Should().BeTrue();
@@ -199,10 +264,10 @@ public sealed class StoreImplementationTests
         const string issuer = "https://auth.example.test";
 
         await store.RevokeAsync(
-            new TokenRevocationEntry(issuer, RevocationSubjectType.Jti, "jti-1", now, now.AddMinutes(10), null, "logout"),
+            new TokenRevocationEntry(issuer, RevocationSubjectType.Jti, "jti-1", now, now.AddMinutes(10), RevokedBeforeUtc: null, "logout"),
             ct);
         await store.RevokeAsync(
-            new TokenRevocationEntry(issuer, RevocationSubjectType.SessionId, "sid-1", now, now.AddMinutes(10), null, "logout"),
+            new TokenRevocationEntry(issuer, RevocationSubjectType.SessionId, "sid-1", now, now.AddMinutes(10), RevokedBeforeUtc: null, "logout"),
             ct);
         await store.RevokeAsync(
             new TokenRevocationEntry(issuer, RevocationSubjectType.UserId, "uid-1", now, now.AddMinutes(10), now, "revoke-all"),
@@ -239,8 +304,8 @@ public sealed class StoreImplementationTests
     private static Task<TResult[]> RunConcurrentOperationsAsync<TResult>(
         IMfaChallengeStore first,
         IMfaChallengeStore second,
-        CancellationToken cancellationToken,
-        Func<IMfaChallengeStore, int, Task<TResult>> operation)
+        Func<IMfaChallengeStore, int, Task<TResult>> operation,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(operation);
 
@@ -270,8 +335,8 @@ public sealed class StoreImplementationTests
             now,
             now.AddDays(7),
             now.AddDays(30),
-            null,
-            null,
-            null,
-            null);
+            ConsumedAtUtc: null,
+            ReplacedByTokenHash: null,
+            RevokedAtUtc: null,
+            RevocationReason: null);
 }

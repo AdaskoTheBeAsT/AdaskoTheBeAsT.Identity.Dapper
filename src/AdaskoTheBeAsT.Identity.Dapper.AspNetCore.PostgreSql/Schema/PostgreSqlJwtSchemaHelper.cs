@@ -9,7 +9,7 @@ public static class PostgreSqlJwtSchemaHelper
     private static readonly SqlDialect Dialect = new(SqlEngine.PostgreSql);
 
     public static IReadOnlyList<string> BuildSchemaStatements(IdentityJwtPostgreSqlOptions options) =>
-        RelationalSchema.Statements(CreateDatabase(options, null, TimeProvider.System, validateConnection: false));
+        RelationalSchema.Statements(CreateDatabase(options, services: null, TimeProvider.System, validateConnection: false));
 
     public static Task EnsureSchemaAndTablesAsync(
         IdentityJwtPostgreSqlOptions options,

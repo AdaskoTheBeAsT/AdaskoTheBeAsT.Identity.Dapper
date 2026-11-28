@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Security.Claims;
 using System.Threading;
@@ -33,9 +32,7 @@ public sealed class SqlServerJwtClaimCatalogStore : IJwtClaimCatalogStore
         CancellationToken cancellationToken)
     {
         var claimKindsTable = GetClaimKindsTable();
-        var sql = string.Create(
-            CultureInfo.InvariantCulture,
-            $"SELECT [Id], [Name], [Description], [IncludeInAccessToken], [IncludeInTransformation], [IsActive] FROM {claimKindsTable} WHERE (@IncludeInactive = 1 OR [IsActive] = 1) ORDER BY [Id] ASC;");
+        var sql = BuildListClaimKindsSql(claimKindsTable);
 
         var connection = _connectionFactory.CreateConnection();
         await using (connection.ConfigureAwait(false))
@@ -192,7 +189,7 @@ public sealed class SqlServerJwtClaimCatalogStore : IJwtClaimCatalogStore
         }
 
         var options = _optionsMonitor.CurrentValue;
-        var filterByKindNames = allowedKindNames != null && allowedKindNames.Count > 0;
+        var filterByKindNames = allowedKindNames?.Count > 0;
         var sql = BuildTransformationQuerySql(options, filterByKindNames);
         var kindList = filterByKindNames ? allowedKindNames!.ToArray() : Array.Empty<string>();
 
@@ -274,6 +271,9 @@ public sealed class SqlServerJwtClaimCatalogStore : IJwtClaimCatalogStore
 
         return result;
     }
+
+    private static string BuildListClaimKindsSql(string claimKindsTable) =>
+        $"SELECT [Id], [Name], [Description], [IncludeInAccessToken], [IncludeInTransformation], [IsActive] FROM {claimKindsTable} WHERE (@IncludeInactive = 1 OR [IsActive] = 1) ORDER BY [Id] ASC;";
 
     private static string BuildUpsertClaimKindSql(string claimKindsTable) =>
         $"""
@@ -461,7 +461,7 @@ public sealed class SqlServerJwtClaimCatalogStore : IJwtClaimCatalogStore
     {
         var claimKindsTable = GetClaimKindsTable();
         var claimsTable = GetClaimsTable();
-        var filterByKindNames = allowedKindNames != null && allowedKindNames.Count > 0;
+        var filterByKindNames = allowedKindNames?.Count > 0;
         var sql = BuildAccessTokenDefinitionsSql(claimsTable, claimKindsTable, filterByKindNames);
 
         var kindList = filterByKindNames ? allowedKindNames!.ToArray() : Array.Empty<string>();

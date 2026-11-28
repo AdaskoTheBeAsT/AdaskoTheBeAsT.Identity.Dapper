@@ -18,8 +18,14 @@ using ZXing.QrCode.Internal;
 
 namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Test;
 
-public sealed class MinimalApiMfaSecurityTests
+public sealed partial class MinimalApiMfaSecurityTests
 {
+    [GeneratedRegex(@"token=(?<tok>[^&\s]+)", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex SetupTokenRegex { get; }
+
+    [GeneratedRegex(@"M(?<x>\d+) (?<y>\d+)h(?<width>\d+)v1h-\k<width>z", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex QrPathRunRegex { get; }
+
     [Fact]
     public async Task TwoPhaseAuthenticatorSetupProtectsKeyAtRestAndDoesNotEnableBeforeConfirmAsync()
     {
@@ -57,7 +63,7 @@ public sealed class MinimalApiMfaSecurityTests
         confirmed.RecoveryCodes.Should().HaveCount(10);
         user.TwoFactorEnabled.Should().BeTrue();
         user.Tokens[("[AspNetUserStore]", "AuthenticatorKey")].Should().StartWith("dpv1:");
-        user.Tokens.ContainsKey(("[IdentityJwtMfa]", "PendingAuthenticatorKey")).Should().BeFalse();
+        user.Tokens.Should().NotContainKey(("[IdentityJwtMfa]", "PendingAuthenticatorKey"));
     }
 
     [Fact]
@@ -115,7 +121,7 @@ public sealed class MinimalApiMfaSecurityTests
         await using var harness = await JwtTestHostHarness.CreateAsync();
         var user = await harness.SeedUserAsync("rfc-user", "Secret123!");
         await harness.UserStore.SetAuthenticatorKeyAsync(user, existingKey, ct);
-        await harness.UserStore.SetTwoFactorEnabledAsync(user, true, ct);
+        await harness.UserStore.SetTwoFactorEnabledAsync(user, enabled: true, ct);
 
         // RFC 6238 Appendix B SHA-1 vector at 1_111_111_109 seconds: 07081804, truncated to six digits.
         var codeTime = DateTimeOffset.FromUnixTimeSeconds(1_111_111_109);
@@ -156,7 +162,7 @@ public sealed class MinimalApiMfaSecurityTests
             status.Should().Be(HttpStatusCode.Unauthorized);
         }
 
-        user.AccessFailedCount.Should().BeGreaterThan(0);
+        user.AccessFailedCount.Should().BePositive();
 
         var validCode = Rfc6238TestHelper.ComputeTotp(sharedKey, harness.TimeProvider.GetUtcNow());
         (await PostJsonStatusAsync(
@@ -310,11 +316,7 @@ public sealed class MinimalApiMfaSecurityTests
         setupUri.Should().StartWith("https://portal.example.test/security/mfa-setup");
         setupUri.Should().NotContain("evil-attacker");
 
-        var match = Regex.Match(
-            setupUri,
-            @"token=(?<tok>[^&\s]+)",
-            RegexOptions.ExplicitCapture,
-            TimeSpan.FromSeconds(1));
+        var match = SetupTokenRegex.Match(setupUri);
         match.Success.Should().BeTrue();
         var rawSetupToken = Uri.UnescapeDataString(match.Groups["tok"].Value);
 
@@ -379,8 +381,7 @@ public sealed class MinimalApiMfaSecurityTests
         var path = root.Elements(ns + "path").Single().Attribute("d")!.Value;
 
         // QRCoder represents each run of dark modules as a one-module-high SVG rectangle.
-        foreach (Match run in Regex.Matches(
-            path, @"M(?<x>\d+) (?<y>\d+)h(?<width>\d+)v1h-\k<width>z", RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(1)))
+        foreach (Match run in QrPathRunRegex.Matches(path))
         {
             var x = int.Parse(run.Groups["x"].Value, CultureInfo.InvariantCulture) - quietZone;
             var y = int.Parse(run.Groups["y"].Value, CultureInfo.InvariantCulture) - quietZone;
@@ -388,7 +389,7 @@ public sealed class MinimalApiMfaSecurityTests
             bits.setRegion(x, y, width, 1);
         }
 
-        return new Decoder().decode(bits, null).Text;
+        return new Decoder().decode(bits, hints: null).Text;
     }
 
     private static async Task<(string SharedKey, IReadOnlyList<string> RecoveryCodes)> EnrollAuthenticatorAsync(

@@ -39,7 +39,7 @@ public sealed class AuthorizationTest : IClassFixture<ApiFactory>
         using var request = new HttpRequestMessage(new HttpMethod(method), path) { Content = JsonContent.Create(new { }) };
         using var response = await client.SendAsync(request, cancellationToken: TestContext.Current.CancellationToken);
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        response.Content.Headers.ContentType?.MediaType.Should().Be("application/problem+json");
+        (response.Content.Headers.ContentType?.MediaType).Should().Be("application/problem+json");
         var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(TestContext.Current.CancellationToken);
         problem.Should().NotBeNull();
         problem.Status.Should().Be((int)HttpStatusCode.Unauthorized);
@@ -51,7 +51,7 @@ public sealed class AuthorizationTest : IClassFixture<ApiFactory>
         using var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
         using var response = await client.PostAsJsonAsync("/api/user", new UserModel { Roles = AdministratorRoles }, cancellationToken: TestContext.Current.CancellationToken);
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        response.Content.Headers.ContentType?.MediaType.Should().Be("application/problem+json");
+        (response.Content.Headers.ContentType?.MediaType).Should().Be("application/problem+json");
         var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(TestContext.Current.CancellationToken);
         problem.Should().NotBeNull();
         problem.Status.Should().Be((int)HttpStatusCode.BadRequest);
@@ -70,7 +70,7 @@ public sealed class AuthorizationTest : IClassFixture<ApiFactory>
         };
         using var response = await client.SendAsync(request, cancellationToken: TestContext.Current.CancellationToken);
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        response.Content.Headers.ContentType?.MediaType.Should().Be("application/problem+json");
+        (response.Content.Headers.ContentType?.MediaType).Should().Be("application/problem+json");
         var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(TestContext.Current.CancellationToken);
         problem.Should().NotBeNull();
         problem.Status.Should().Be((int)HttpStatusCode.Forbidden);
@@ -83,7 +83,7 @@ public sealed class AuthorizationTest : IClassFixture<ApiFactory>
         using var client = AuthenticatedClient(id);
         using var response = await client.PutAsJsonAsync($"/api/user/{id}", new UpdateUserModel { Roles = AdministratorRoles }, cancellationToken: TestContext.Current.CancellationToken);
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        response.Content.Headers.ContentType?.MediaType.Should().Be("application/problem+json");
+        (response.Content.Headers.ContentType?.MediaType).Should().Be("application/problem+json");
         var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(TestContext.Current.CancellationToken);
         problem.Should().NotBeNull();
         problem.Status.Should().Be((int)HttpStatusCode.Forbidden);
@@ -94,7 +94,7 @@ public sealed class AuthorizationTest : IClassFixture<ApiFactory>
     {
         var id = Guid.NewGuid();
         var getByIdHandler = new Mock<IRequestHandler<GetUserByIdRequest, UserModel?>>(MockBehavior.Strict);
-        getByIdHandler.Setup(m => m.Handle(It.Is<GetUserByIdRequest>(r => r.UserId == id), It.IsAny<CancellationToken>()))
+        getByIdHandler.Setup(m => m.HandleAsync(It.Is<GetUserByIdRequest>(r => r.UserId == id), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new UserModel { UserName = "owner" });
         var controller = new UserController(
             Mock.Of<IWebApiMapper>(MockBehavior.Strict),
@@ -119,7 +119,7 @@ public sealed class AuthorizationTest : IClassFixture<ApiFactory>
     public async Task RegistrationHandlerRejectsPrivilegedRolesBeforePersistenceAsync()
     {
         var handler = new CreateUserRequestHandler(null!);
-        var result = await handler.Handle(new CreateUserRequest { Roles = AdministratorRoles }, CancellationToken.None);
+        var result = await handler.HandleAsync(new CreateUserRequest { Roles = AdministratorRoles }, CancellationToken.None);
         result.Succeeded.Should().BeFalse();
         result.Errors.Should().Contain(error => error.Code == "RoleAssignmentNotAllowed");
     }

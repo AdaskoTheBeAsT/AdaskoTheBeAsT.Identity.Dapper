@@ -74,31 +74,31 @@ public sealed class InMemoryRefreshTokenStore : IRefreshTokenStore
 
         if (string.IsNullOrWhiteSpace(currentTokenHash))
         {
-            return Task.FromResult(new RefreshTokenRotationResult(RefreshTokenRotationStatus.NotFoundOrExpired, null, null));
+            return Task.FromResult(new RefreshTokenRotationResult(RefreshTokenRotationStatus.NotFoundOrExpired, ExistingRecord: null, ReplacementRecord: null));
         }
 
         lock (_sync)
         {
             if (!_byHash.TryGetValue(currentTokenHash, out var existingNode))
             {
-                return Task.FromResult(new RefreshTokenRotationResult(RefreshTokenRotationStatus.NotFoundOrExpired, null, null));
+                return Task.FromResult(new RefreshTokenRotationResult(RefreshTokenRotationStatus.NotFoundOrExpired, ExistingRecord: null, ReplacementRecord: null));
             }
 
             var current = existingNode.Value;
             if (current.ConsumedAtUtc.HasValue)
             {
                 RevokeSessionInternal(current.SessionId, nowUtc, "refresh_token_replay");
-                return Task.FromResult(new RefreshTokenRotationResult(RefreshTokenRotationStatus.Replayed, current, null));
+                return Task.FromResult(new RefreshTokenRotationResult(RefreshTokenRotationStatus.Replayed, current, ReplacementRecord: null));
             }
 
             if (current.RevokedAtUtc.HasValue)
             {
-                return Task.FromResult(new RefreshTokenRotationResult(RefreshTokenRotationStatus.Revoked, current, null));
+                return Task.FromResult(new RefreshTokenRotationResult(RefreshTokenRotationStatus.Revoked, current, ReplacementRecord: null));
             }
 
             if (current.ExpiresAtUtc <= nowUtc || current.SessionExpiresAtUtc <= nowUtc)
             {
-                return Task.FromResult(new RefreshTokenRotationResult(RefreshTokenRotationStatus.NotFoundOrExpired, current, null));
+                return Task.FromResult(new RefreshTokenRotationResult(RefreshTokenRotationStatus.NotFoundOrExpired, current, ReplacementRecord: null));
             }
 
             var consumed = current with

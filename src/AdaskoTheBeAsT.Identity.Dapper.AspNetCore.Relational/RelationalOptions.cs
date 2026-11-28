@@ -32,6 +32,9 @@ internal sealed partial class RelationalOptions
 
     public Func<string, object>? IdentityUserIdConverter { get; init; }
 
+    [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_]*\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex IdentifierPattern { get; }
+
     public IEnumerable<string> Validate(bool validateConnection = true)
     {
         if (validateConnection && string.IsNullOrWhiteSpace(ConnectionString) && ConnectionFactory == null)
@@ -70,8 +73,5 @@ internal sealed partial class RelationalOptions
         string.IsNullOrEmpty(value) || IsIdentifier(value, 63);
 
     private static bool IsIdentifier(string? value, int maxLength) =>
-        value != null && value.Length <= maxLength && IdentifierPattern().IsMatch(value);
-
-    [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_]*\z", RegexOptions.CultureInvariant, 1000)]
-    private static partial Regex IdentifierPattern();
+        value != null && value.Length <= maxLength && IdentifierPattern.IsMatch(value);
 }

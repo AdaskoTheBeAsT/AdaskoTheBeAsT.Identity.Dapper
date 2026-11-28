@@ -106,7 +106,7 @@ internal sealed class JwtTestHostHarness : IAsyncDisposable
         MapTestResourceEndpoints(app);
         configureApp?.Invoke(app);
 
-        await app.StartAsync().ConfigureAwait(false);
+        await app.StartAsync(Xunit.TestContext.Current.CancellationToken).ConfigureAwait(false);
         var client = app.GetTestClient();
         return new JwtTestHostHarness(app, client, userStore, timeProvider, codeSender);
     }
@@ -117,7 +117,7 @@ internal sealed class JwtTestHostHarness : IAsyncDisposable
         string? email = null,
         bool emailConfirmed = true)
     {
-        using var scope = _app.Services.CreateScope();
+        await using var scope = _app.Services.CreateAsyncScope();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<TestUser>>();
         var user = new TestUser
         {
@@ -138,7 +138,7 @@ internal sealed class JwtTestHostHarness : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         Client.Dispose();
-        await _app.StopAsync().ConfigureAwait(false);
+        await _app.StopAsync(Xunit.TestContext.Current.CancellationToken).ConfigureAwait(false);
         await _app.DisposeAsync().ConfigureAwait(false);
         UserStore.Dispose();
     }

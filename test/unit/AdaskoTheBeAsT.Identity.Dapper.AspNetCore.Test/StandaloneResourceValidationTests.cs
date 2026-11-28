@@ -49,7 +49,7 @@ public sealed class StandaloneResourceValidationTests
                 mfaToken.JwtId,
                 time.GetUtcNow(),
                 mfaToken.ExpiresAtUtc.AddMinutes(1),
-                null,
+                RevokedBeforeUtc: null,
                 "revoked-downstream"),
             ct);
 

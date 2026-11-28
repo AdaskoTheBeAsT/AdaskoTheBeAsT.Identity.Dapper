@@ -19,7 +19,7 @@ public sealed class DistributedCacheMfaChallengeStore : IMfaChallengeStore
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(record);
-        if (!await _cache.CompareExchangeAsync(record.TokenHash, null, record, cancellationToken).ConfigureAwait(false))
+        if (!await _cache.CompareExchangeAsync(record.TokenHash, expected: null, record, cancellationToken).ConfigureAwait(false))
         {
             throw new InvalidOperationException("An MFA challenge with the same token hash already exists.");
         }
@@ -56,14 +56,14 @@ public sealed class DistributedCacheMfaChallengeStore : IMfaChallengeStore
                 var updated = record with { AttemptCount = record.AttemptCount + 1 };
                 return (updated, new MfaChallengeAttemptResult(MfaChallengeAttemptStatus.Allowed, updated));
             },
-            new MfaChallengeAttemptResult(MfaChallengeAttemptStatus.NotFoundOrExpired, null),
+            new MfaChallengeAttemptResult(MfaChallengeAttemptStatus.NotFoundOrExpired, Record: null),
             cancellationToken);
 
     public Task<bool> ConsumeAsync(
         string tokenHash,
         DateTimeOffset nowUtc,
         CancellationToken cancellationToken) =>
-        ChangeAsync(tokenHash, nowUtc, static _ => (null, true), false, cancellationToken);
+        ChangeAsync(tokenHash, nowUtc, static _ => (null, true), notFoundResult: false, cancellationToken);
 
     public Task<bool> UpdateOtpStateAsync(
         string tokenHash,
@@ -87,7 +87,7 @@ public sealed class DistributedCacheMfaChallengeStore : IMfaChallengeStore
                     ResendCount = resendCount,
                     ResendAvailableAtUtc = resendAvailableAtUtc,
                 }, true),
-            false,
+            notFoundResult: false,
             cancellationToken);
 
     public async Task<bool> TryRecordUsedOtpAsync(
@@ -108,14 +108,14 @@ public sealed class DistributedCacheMfaChallengeStore : IMfaChallengeStore
             hashKeyId,
             MfaChallengePurpose.OtpReplayGuard,
             userId,
-            null,
+            SecurityStamp: null,
             string.Empty,
-            null,
-            null,
+            SelectedMethod: null,
+            OtpCodeHash: null,
             0,
             1,
             0,
-            null,
+            ResendAvailableAtUtc: null,
             nowUtc,
             expiresAtUtc);
         while (true)

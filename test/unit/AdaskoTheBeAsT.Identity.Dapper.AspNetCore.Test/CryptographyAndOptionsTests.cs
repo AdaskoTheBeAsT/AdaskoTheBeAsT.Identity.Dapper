@@ -300,7 +300,7 @@ public sealed class CryptographyAndOptionsTests
 
     private static TokenValidationParameters BuildValidationParameters(
         IdentityJwtValidationOptions cfg,
-        IJwtValidationKeysProvider keysProvider) =>
+        DefaultJwtValidationKeysProvider keysProvider) =>
         new()
         {
             ValidateIssuer = true,

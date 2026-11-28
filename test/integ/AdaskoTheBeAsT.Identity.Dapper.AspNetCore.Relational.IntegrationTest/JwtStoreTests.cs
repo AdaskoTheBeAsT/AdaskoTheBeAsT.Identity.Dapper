@@ -3,6 +3,7 @@ using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Claims;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Mfa;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Refresh;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Revocation;
+using AwesomeAssertions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -11,13 +12,15 @@ namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Relational.IntegrationTest;
 
 public sealed class JwtStoreTests
 {
+    private static readonly string[] OtherSession = ["other-session"];
+
     [Theory]
     [InlineData("Sqlite")]
     [InlineData("PostgreSql")]
     [InlineData("Oracle")]
     [InlineData("MySql")]
     [InlineData("MySqlConnector")]
-    public async Task ProviderPersistsJwtStateAndSerializesCompetingWrites(string provider)
+    public async Task ProviderPersistsJwtStateAndSerializesCompetingWritesAsync(string provider)
     {
         if (!string.Equals(provider, "Sqlite", StringComparison.Ordinal))
         {
@@ -45,20 +48,19 @@ public sealed class JwtStoreTests
     [InlineData("Oracle", "Oracle")]
     [InlineData("MySql", "MySql")]
     [InlineData("MySqlConnector", "MySql")]
-    public async Task DefaultMigrationScriptMatchesSchemaHelper(string provider, string dialect)
+    public async Task DefaultMigrationScriptMatchesSchemaHelperAsync(string provider, string dialect)
     {
         var ct = TestContext.Current.CancellationToken;
-        using var stream = typeof(JwtStoreTests).Assembly.GetManifestResourceStream($"{dialect}.IdentityJwt.sql");
+        await using var stream = typeof(JwtStoreTests).Assembly.GetManifestResourceStream($"{dialect}.IdentityJwt.sql");
         using var reader = new StreamReader(stream!);
         var sql = (await reader.ReadToEndAsync(ct)).ReplaceLineEndings("\n").Trim();
         var oracle = string.Equals(dialect, "Oracle", StringComparison.Ordinal);
         var expected = TestDatabase.BuildStatements(provider)
             .Select(statement => statement.ReplaceLineEndings("\n") +
                 (oracle && statement.StartsWith("BEGIN", StringComparison.Ordinal) ? "\n/" : ";"));
-        Assert.Equal(
+        sql.Should().Be(
             "-- Identity JWT runtime tables and default claim kinds (default provider options).\n\n" +
-            string.Join("\n\n", expected) + (oracle ? "\n\nCOMMIT;" : string.Empty),
-            sql);
+            string.Join("\n\n", expected) + (oracle ? "\n\nCOMMIT;" : string.Empty));
     }
 
     private static async Task ExerciseRefreshAsync(
@@ -71,25 +73,25 @@ public sealed class JwtStoreTests
         var other = secondIssuer.GetRequiredService<IRefreshTokenStore>();
         var first = new RefreshTokenRecord(Guid.NewGuid(), "first", "key", "session", "user", "stamp", "pwd,mfa", now, now.AddMinutes(10), now.AddHours(1));
         await store.StoreAsync(first, ct);
-        Assert.Equal(first, await other.FindByHashAsync(first.TokenHash, ct));
+        (await other.FindByHashAsync(first.TokenHash, ct)).Should().Be(first);
         var left = first with { Id = Guid.NewGuid(), TokenHash = "left" };
         var right = first with { Id = Guid.NewGuid(), TokenHash = "right" };
         var rotations = await RaceAsync(
             () => store.RotateAsync(first.TokenHash, left, now, ct),
             () => other.RotateAsync(first.TokenHash, right, now, ct),
             ct);
-        var rotated = Assert.Single(rotations, result => result.Status == RefreshTokenRotationStatus.Rotated);
-        Assert.Single(rotations, result => result.Status == RefreshTokenRotationStatus.Replayed);
-        Assert.Equal("refresh_token_replay", (await other.FindByHashAsync(rotated.ReplacementRecord!.TokenHash, ct))?.RevocationReason);
+        var rotated = rotations.Should().ContainSingle(result => result.Status == RefreshTokenRotationStatus.Rotated).Which;
+        rotations.Should().ContainSingle(result => result.Status == RefreshTokenRotationStatus.Replayed);
+        ((await other.FindByHashAsync(rotated.ReplacementRecord!.TokenHash, ct))?.RevocationReason).Should().Be("refresh_token_replay");
 
         await store.StoreAsync(first with { TokenHash = "second", SessionId = "other-session" }, ct);
-        Assert.Equal(new[] { "other-session" }, await other.RevokeAllUserSessionsAsync("user", now, "logout-all", ct));
-        Assert.Equal("logout-all", (await store.FindByHashAsync("second", ct))?.RevocationReason);
+        (await other.RevokeAllUserSessionsAsync("user", now, "logout-all", ct)).Should().Equal(OtherSession);
+        ((await store.FindByHashAsync("second", ct))?.RevocationReason).Should().Be("logout-all");
         await store.StoreAsync(first with { TokenHash = "expired-1", ExpiresAtUtc = now }, ct);
         await store.StoreAsync(first with { TokenHash = "expired-2", SessionExpiresAtUtc = now }, ct);
-        Assert.Equal(1, await store.PruneExpiredAsync(1, ct));
-        Assert.Equal(1, await other.PruneExpiredAsync(1, ct));
-        Assert.Equal(0, await store.PruneExpiredAsync(1, ct));
+        (await store.PruneExpiredAsync(1, ct)).Should().Be(1);
+        (await other.PruneExpiredAsync(1, ct)).Should().Be(1);
+        (await store.PruneExpiredAsync(1, ct)).Should().Be(0);
     }
 
     private static async Task ExerciseMfaAsync(
@@ -106,14 +108,14 @@ public sealed class JwtStoreTests
             "key",
             MfaChallengePurpose.LoginChallenge,
             "user",
-            null,
+            SecurityStamp: null,
             "email",
-            null,
-            null,
+            SelectedMethod: null,
+            OtpCodeHash: null,
             0,
             3,
             0,
-            null,
+            ResendAvailableAtUtc: null,
             now,
             now.AddMinutes(10));
         await store.StoreAsync(challenge, ct);
@@ -121,28 +123,28 @@ public sealed class JwtStoreTests
             () => store.IncrementAttemptAsync(challenge.TokenHash, now, ct),
             () => other.IncrementAttemptAsync(challenge.TokenHash, now, ct),
             ct);
-        Assert.All(attempts, attempt => Assert.Equal(MfaChallengeAttemptStatus.Allowed, attempt.Status));
-        Assert.Equal(2, (await store.FindAsync(challenge.TokenHash, now, ct))?.AttemptCount);
+        attempts.Should().OnlyContain(attempt => attempt.Status == MfaChallengeAttemptStatus.Allowed);
+        ((await store.FindAsync(challenge.TokenHash, now, ct))?.AttemptCount).Should().Be(2);
         var resends = await RaceAsync(
             () => store.UpdateOtpStateAsync(challenge.TokenHash, "email", "hash-1", "key", 1, now.AddMinutes(1), now, ct),
             () => other.UpdateOtpStateAsync(challenge.TokenHash, "email", "hash-2", "key", 1, now.AddMinutes(1), now, ct),
             ct);
-        Assert.Single(resends, value => value);
+        resends.Should().ContainSingle(value => value);
         var consumes = await RaceAsync(
             () => store.ConsumeAsync(challenge.TokenHash, now, ct),
             () => other.ConsumeAsync(challenge.TokenHash, now, ct),
             ct);
-        Assert.Single(consumes, value => value);
+        consumes.Should().ContainSingle(value => value);
 
         var replay = await RaceAsync(
             () => store.TryRecordUsedOtpAsync("otp", "key", "user", now, now.AddMinutes(1), ct),
             () => other.TryRecordUsedOtpAsync("otp", "key", "user", now, now.AddMinutes(1), ct),
             ct);
-        Assert.Single(replay, value => value);
+        replay.Should().ContainSingle(value => value);
         await store.StoreAsync(challenge with { TokenHash = "expired", ExpiresAtUtc = now }, ct);
-        Assert.Null(await other.FindAsync("expired", now, ct));
-        Assert.Equal(1, await other.PruneExpiredAsync(1, ct));
-        Assert.Equal(0, await store.PruneExpiredAsync(1, ct));
+        (await other.FindAsync("expired", now, ct)).Should().BeNull();
+        (await other.PruneExpiredAsync(1, ct)).Should().Be(1);
+        (await store.PruneExpiredAsync(1, ct)).Should().Be(0);
     }
 
     private static async Task ExerciseRevocationAsync(
@@ -174,18 +176,18 @@ public sealed class JwtStoreTests
                 RevokedBeforeUtc = now.AddMinutes(-1),
             },
             ct);
-        Assert.True(await other.IsRevokedAsync(new("test-issuer", "token", null, null, now), ct));
-        Assert.True(await other.IsRevokedAsync(new("test-issuer", null, "session", null, now), ct));
-        Assert.False(await other.IsRevokedAsync(new("another", "token", "session", "user", now), ct));
-        Assert.False(await other.IsRevokedAsync(new("test-issuer", null, null, "user", now.AddTicks(1)), ct));
-        Assert.True(await other.IsRevokedAsync(new("test-issuer", null, null, "user", null), ct));
+        (await other.IsRevokedAsync(new("test-issuer", "token", SessionId: null, UserId: null, now), ct)).Should().BeTrue();
+        (await other.IsRevokedAsync(new("test-issuer", JwtId: null, "session", UserId: null, now), ct)).Should().BeTrue();
+        (await other.IsRevokedAsync(new("another", "token", "session", "user", now), ct)).Should().BeFalse();
+        (await other.IsRevokedAsync(new("test-issuer", JwtId: null, SessionId: null, "user", now.AddTicks(1)), ct)).Should().BeFalse();
+        (await other.IsRevokedAsync(new("test-issuer", JwtId: null, SessionId: null, "user", IssuedAtUtc: null), ct)).Should().BeTrue();
 
         clock.Now = now.AddMinutes(1);
-        Assert.False(await other.IsRevokedAsync(new("test-issuer", "token", "session", null, now), ct));
-        Assert.True(await other.IsRevokedAsync(new("test-issuer", null, null, "user", now), ct));
-        Assert.Equal(1, await store.PruneExpiredAsync(1, ct));
-        Assert.Equal(1, await other.PruneExpiredAsync(1, ct));
-        Assert.Equal(0, await store.PruneExpiredAsync(1, ct));
+        (await other.IsRevokedAsync(new("test-issuer", "token", "session", UserId: null, now), ct)).Should().BeFalse();
+        (await other.IsRevokedAsync(new("test-issuer", JwtId: null, SessionId: null, "user", now), ct)).Should().BeTrue();
+        (await store.PruneExpiredAsync(1, ct)).Should().Be(1);
+        (await other.PruneExpiredAsync(1, ct)).Should().Be(1);
+        (await store.PruneExpiredAsync(1, ct)).Should().Be(0);
     }
 
     private static async Task ExerciseCatalogAsync(
@@ -195,30 +197,30 @@ public sealed class JwtStoreTests
         CancellationToken ct)
     {
         var catalog = issuer.GetRequiredService<IJwtClaimCatalogStore>();
-        Assert.Equal(3, (await catalog.GetClaimKindsAsync(false, ct)).Count);
-        var frontend = await catalog.UpsertClaimKindAsync(new(IdentityClaimKindNames.FrontendClaim, "custom", true), ct);
+        (await catalog.GetClaimKindsAsync(includeInactive: false, ct)).Count.Should().Be(3);
+        var frontend = await catalog.UpsertClaimKindAsync(new(IdentityClaimKindNames.FrontendClaim, "custom", IncludeInAccessToken: true), ct);
         await database.EnsureSchemaAsync(ct);
-        Assert.Contains(frontend, await catalog.GetClaimKindsAsync(false, ct));
+        (await catalog.GetClaimKindsAsync(includeInactive: false, ct)).Should().Contain(frontend);
         var first = await catalog.UpsertClaimDefinitionAsync(new(frontend.Name, "sample"), ct);
         await catalog.UpsertClaimDefinitionAsync(new(IdentityClaimKindNames.BackendClaim, "permission"), ct);
         var filtered = await catalog.FilterAccessTokenClaimsAsync(
             [new("sample", "1"), new("sample", "1"), new("permission", "read"), new("unknown", "3")],
-            null,
+            allowedKindNames: null,
             ct);
-        Assert.Equal("sample", Assert.Single(filtered).Type);
+        filtered.Should().ContainSingle().Which.Type.Should().Be("sample");
 
         await database.SeedIdentityClaimsAsync(ct);
         var principal = new ClaimsPrincipal(new ClaimsIdentity([new("sub", database.UserId)], "test"));
         var transformation = validator.GetRequiredService<IClaimsTransformation>();
         var enriched = await transformation.TransformAsync(principal);
-        Assert.Equal("1", Assert.Single(enriched.FindAll("sample")).Value);
-        Assert.Equal("read", Assert.Single(enriched.FindAll("permission")).Value);
-        Assert.Same(enriched, await transformation.TransformAsync(enriched));
+        enriched.FindAll("sample").Should().ContainSingle().Which.Value.Should().Be("1");
+        enriched.FindAll("permission").Should().ContainSingle().Which.Value.Should().Be("read");
+        (await transformation.TransformAsync(enriched)).Should().BeSameAs(enriched);
 
         var inactive = await catalog.UpsertClaimDefinitionAsync(new(frontend.Name, "SAMPLE", IsActive: false), ct);
-        Assert.Equal(first.Id, inactive.Id);
-        Assert.Empty(await catalog.GetClaimDefinitionsAsync(frontend.Name, false, ct));
-        Assert.Single(await catalog.GetClaimDefinitionsAsync(frontend.Name, true, ct));
+        inactive.Id.Should().Be(first.Id);
+        (await catalog.GetClaimDefinitionsAsync(frontend.Name, includeInactive: false, ct)).Should().BeEmpty();
+        (await catalog.GetClaimDefinitionsAsync(frontend.Name, includeInactive: true, ct)).Should().ContainSingle();
     }
 
     private static Task<T[]> RaceAsync<T>(Func<Task<T>> first, Func<Task<T>> second, CancellationToken ct)

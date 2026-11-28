@@ -3,6 +3,7 @@ using AdaskoTheBeAsT.Identity.Dapper.Abstractions;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Sqlite.DependencyInjection;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Sqlite.UserData;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.UserData;
+using AwesomeAssertions;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,188 +14,188 @@ namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Relational.IntegrationTest;
 public sealed class SqliteUserDataTests
 {
     [Fact]
-    public async Task ProfilesRoundTripNestedDataAndRejectConcurrentAndStaleWrites()
+    public async Task ProfilesRoundTripNestedDataAndRejectConcurrentAndStaleWritesAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         using var database = new UserDataDatabase();
         await database.SetUpAsync(ct);
-        using var services = database.BuildServices();
+        await using var services = database.BuildServices();
         using var scope = services.CreateScope();
         var profiles = scope.ServiceProvider.GetRequiredService<IUserProfileStore<Guid, TestProfile>>();
-        var initial = new TestProfile("Ada", new ProfilePreferences("en-GB", true));
+        var initial = new TestProfile("Ada", new ProfilePreferences("en-GB", Notify: true));
 
-        Assert.Null(await profiles.GetAsync(database.Ada, ct));
-        Assert.Equal(UserDataStatus.InvalidInput, (await profiles.SaveAsync(database.Ada, initial with { Name = " " }, null, ct)).Status);
-        Assert.Equal(UserDataStatus.InvalidInput, (await profiles.SaveAsync(database.Ada, initial with { Name = new string('x', 65536) }, null, ct)).Status);
+        (await profiles.GetAsync(database.Ada, ct)).Should().BeNull();
+        (await profiles.SaveAsync(database.Ada, initial with { Name = " " }, expectedRevision: null, ct)).Status.Should().Be(UserDataStatus.InvalidInput);
+        (await profiles.SaveAsync(database.Ada, initial with { Name = new string('x', 65536) }, expectedRevision: null, ct)).Status.Should().Be(UserDataStatus.InvalidInput);
         var creates = await Task.WhenAll(
-            Task.Run(() => profiles.SaveAsync(database.Ada, initial, null, ct), ct),
-            Task.Run(() => profiles.SaveAsync(database.Ada, initial, null, ct), ct));
+            Task.Run(() => profiles.SaveAsync(database.Ada, initial, expectedRevision: null, ct), ct),
+            Task.Run(() => profiles.SaveAsync(database.Ada, initial, expectedRevision: null, ct), ct));
 
-        var created = Assert.Single(creates, r => r.Status == UserDataStatus.Success);
-        Assert.Single(creates, r => r.Status == UserDataStatus.Conflict);
-        var saved = Assert.IsType<UserProfile<TestProfile>>(created.Profile);
-        Assert.Equal(saved, await profiles.GetAsync(database.Ada, ct));
-        Assert.Equal(initial, saved.Profile);
-        Assert.Null(await profiles.GetAsync(database.Grace, ct));
-        Assert.Equal(UserDataStatus.Conflict, (await profiles.SaveAsync(database.Grace, initial, saved.Revision, ct)).Status);
+        var created = creates.Should().ContainSingle(r => r.Status == UserDataStatus.Success).Which;
+        creates.Should().ContainSingle(r => r.Status == UserDataStatus.Conflict);
+        var saved = created.Profile.Should().BeOfType<UserProfile<TestProfile>>().Which;
+        (await profiles.GetAsync(database.Ada, ct)).Should().Be(saved);
+        saved.Profile.Should().Be(initial);
+        (await profiles.GetAsync(database.Grace, ct)).Should().BeNull();
+        (await profiles.SaveAsync(database.Grace, initial, saved.Revision, ct)).Status.Should().Be(UserDataStatus.Conflict);
 
         var updates = await Task.WhenAll(
             Task.Run(() => profiles.SaveAsync(database.Ada, initial with { Name = "first" }, saved.Revision, ct), ct),
             Task.Run(() => profiles.SaveAsync(database.Ada, initial with { Name = "second" }, saved.Revision, ct), ct));
-        var updated = Assert.Single(updates, r => r.Status == UserDataStatus.Success);
-        Assert.Single(updates, r => r.Status == UserDataStatus.Conflict);
-        Assert.NotEqual(saved.Revision, updated.Profile?.Revision);
-        Assert.Equal(updated.Profile, await profiles.GetAsync(database.Ada, ct));
+        var updated = updates.Should().ContainSingle(r => r.Status == UserDataStatus.Success).Which;
+        updates.Should().ContainSingle(r => r.Status == UserDataStatus.Conflict);
+        (updated.Profile?.Revision).Should().NotBe(saved.Revision);
+        (await profiles.GetAsync(database.Ada, ct)).Should().Be(updated.Profile);
     }
 
     [Fact]
-    public async Task ProfileEvolutionReadsOlderJsonAndPreventsDowngradingIt()
+    public async Task ProfileEvolutionReadsOlderJsonAndPreventsDowngradingItAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         using var database = new UserDataDatabase();
         await database.SetUpAsync(ct);
-        using var oldServices = database.BuildServices();
+        await using var oldServices = database.BuildServices();
         using var oldScope = oldServices.CreateScope();
         var oldStore = oldScope.ServiceProvider.GetRequiredService<IUserProfileStore<Guid, TestProfile>>();
-        var original = new TestProfile("Ada", new ProfilePreferences("en-GB", true));
-        var oldProfile = Assert.IsType<UserProfile<TestProfile>>((await oldStore.SaveAsync(database.Ada, original, null, ct)).Profile);
+        var original = new TestProfile("Ada", new ProfilePreferences("en-GB", Notify: true));
+        var oldProfile = (await oldStore.SaveAsync(database.Ada, original, expectedRevision: null, ct)).Profile.Should().BeOfType<UserProfile<TestProfile>>().Which;
 
-        using var newServices = database.BuildServices(
+        await using var newServices = database.BuildServices(
             schemaVersion: 2,
             readOlderProfile: static (version, json) =>
             {
-                Assert.Equal(1, version);
-                return new TestProfile(json.GetProperty("Name").GetString()!, new ProfilePreferences("fr-FR", false));
+                version.Should().Be(1);
+                return new TestProfile(json.GetProperty("Name").GetString()!, new ProfilePreferences("fr-FR", Notify: false));
             });
         using var newScope = newServices.CreateScope();
         var newStore = newScope.ServiceProvider.GetRequiredService<IUserProfileStore<Guid, TestProfile>>();
-        var read = Assert.IsType<UserProfile<TestProfile>>(await newStore.GetAsync(database.Ada, ct));
-        Assert.Equal(oldProfile.Revision, read.Revision);
-        Assert.Equal(1, read.SchemaVersion);
-        Assert.Equal("fr-FR", read.Profile.Preferences.Locale);
+        var read = (await newStore.GetAsync(database.Ada, ct)).Should().BeOfType<UserProfile<TestProfile>>().Which;
+        read.Revision.Should().Be(oldProfile.Revision);
+        read.SchemaVersion.Should().Be(1);
+        read.Profile.Preferences.Locale.Should().Be("fr-FR");
 
-        var upgraded = Assert.IsType<UserProfile<TestProfile>>((await newStore.SaveAsync(database.Ada, read.Profile, read.Revision, ct)).Profile);
-        Assert.Equal(2, upgraded.SchemaVersion);
-        Assert.Equal(upgraded, await newStore.GetAsync(database.Ada, ct));
-        Assert.Equal(UserDataStatus.Conflict, (await oldStore.SaveAsync(database.Ada, original, upgraded.Revision, ct)).Status);
+        var upgraded = (await newStore.SaveAsync(database.Ada, read.Profile, read.Revision, ct)).Profile.Should().BeOfType<UserProfile<TestProfile>>().Which;
+        upgraded.SchemaVersion.Should().Be(2);
+        (await newStore.GetAsync(database.Ada, ct)).Should().Be(upgraded);
+        (await oldStore.SaveAsync(database.Ada, original, upgraded.Revision, ct)).Status.Should().Be(UserDataStatus.Conflict);
         await Assert.ThrowsAsync<InvalidOperationException>(() => oldStore.GetAsync(database.Ada, ct));
     }
 
     [Fact]
-    public async Task FolderMovesAreOwnerScopedAndRejectConcurrentCycles()
+    public async Task FolderMovesAreOwnerScopedAndRejectConcurrentCyclesAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         using var database = new UserDataDatabase();
         await database.SetUpAsync(ct);
-        using var services = database.BuildServices();
+        await using var services = database.BuildServices();
         using var scope = services.CreateScope();
         var folders = scope.ServiceProvider.GetRequiredService<IUserFolderStore<Guid>>();
         var ada = database.Ada;
         var grace = database.Grace;
-        var rootA = Assert.IsType<Guid>((await folders.CreateAsync(ada, null, "A", ct)).FolderId);
-        var rootB = Assert.IsType<Guid>((await folders.CreateAsync(ada, null, "B", ct)).FolderId);
-        var foreign = Assert.IsType<Guid>((await folders.CreateAsync(grace, null, "Grace", ct)).FolderId);
+        var rootA = Assert.IsType<Guid>((await folders.CreateAsync(ada, parentFolderId: null, "A", ct)).FolderId);
+        var rootB = Assert.IsType<Guid>((await folders.CreateAsync(ada, parentFolderId: null, "B", ct)).FolderId);
+        var foreign = Assert.IsType<Guid>((await folders.CreateAsync(grace, parentFolderId: null, "Grace", ct)).FolderId);
         var child = Assert.IsType<Guid>((await folders.CreateAsync(ada, rootA, "child", ct)).FolderId);
         var grandchild = Assert.IsType<Guid>((await folders.CreateAsync(ada, child, "grandchild", ct)).FolderId);
 
-        Assert.Null(await folders.ListAsync(grace, rootA, ct));
-        Assert.Equal(UserDataStatus.NotFound, (await folders.CreateAsync(ada, foreign, "foreign child", ct)).Status);
-        Assert.Equal(UserDataStatus.NotFound, await folders.MoveAsync(ada, rootA, foreign, ct));
-        Assert.Equal(UserDataStatus.NotFound, await folders.RenameAsync(grace, rootA, "foreign edit", ct));
-        Assert.Equal(UserDataStatus.NotFound, await folders.DeleteAsync(grace, rootA, ct));
-        Assert.Equal(UserDataStatus.InvalidInput, await folders.RenameAsync(ada, rootA, " ", ct));
-        Assert.Equal(UserDataStatus.Success, await folders.RenameAsync(ada, rootA, " Renamed ", ct));
-        Assert.Equal("Renamed", (await folders.ListAsync(ada, rootA, ct))?.Folder?.Name);
-        Assert.Equal(UserDataStatus.Conflict, await folders.MoveAsync(ada, rootA, rootA, ct));
-        Assert.Equal(UserDataStatus.Conflict, await folders.MoveAsync(ada, rootA, grandchild, ct));
-        Assert.Equal(UserDataStatus.Conflict, await folders.DeleteAsync(ada, rootA, ct));
+        (await folders.ListAsync(grace, rootA, ct)).Should().BeNull();
+        (await folders.CreateAsync(ada, foreign, "foreign child", ct)).Status.Should().Be(UserDataStatus.NotFound);
+        (await folders.MoveAsync(ada, rootA, foreign, ct)).Should().Be(UserDataStatus.NotFound);
+        (await folders.RenameAsync(grace, rootA, "foreign edit", ct)).Should().Be(UserDataStatus.NotFound);
+        (await folders.DeleteAsync(grace, rootA, ct)).Should().Be(UserDataStatus.NotFound);
+        (await folders.RenameAsync(ada, rootA, " ", ct)).Should().Be(UserDataStatus.InvalidInput);
+        (await folders.RenameAsync(ada, rootA, " Renamed ", ct)).Should().Be(UserDataStatus.Success);
+        ((await folders.ListAsync(ada, rootA, ct))?.Folder?.Name).Should().Be("Renamed");
+        (await folders.MoveAsync(ada, rootA, rootA, ct)).Should().Be(UserDataStatus.Conflict);
+        (await folders.MoveAsync(ada, rootA, grandchild, ct)).Should().Be(UserDataStatus.Conflict);
+        (await folders.DeleteAsync(ada, rootA, ct)).Should().Be(UserDataStatus.Conflict);
 
         var moves = await Task.WhenAll(
             Task.Run(() => folders.MoveAsync(ada, rootA, rootB, ct), ct),
             Task.Run(() => folders.MoveAsync(ada, rootB, rootA, ct), ct));
-        Assert.Single(moves, status => status == UserDataStatus.Success);
-        Assert.Single(moves, status => status == UserDataStatus.Conflict);
-        var root = Assert.IsType<FolderContents>(await folders.ListAsync(ada, null, ct));
-        Assert.Null(root.Folder);
-        Assert.Empty(root.Items);
-        Assert.Single(root.Folders);
-        Assert.Equal(UserDataStatus.Success, await folders.MoveAsync(ada, child, null, ct));
-        Assert.Equal(grandchild, Assert.Single((await folders.ListAsync(ada, child, ct))!.Folders).FolderId);
-        Assert.Equal(2, (await folders.ListAsync(ada, null, ct))!.Folders.Count);
+        moves.Should().ContainSingle(status => status == UserDataStatus.Success);
+        moves.Should().ContainSingle(status => status == UserDataStatus.Conflict);
+        var root = (await folders.ListAsync(ada, folderId: null, ct)).Should().BeOfType<FolderContents>().Which;
+        root.Folder.Should().BeNull();
+        root.Items.Should().BeEmpty();
+        root.Folders.Should().ContainSingle();
+        (await folders.MoveAsync(ada, child, parentFolderId: null, ct)).Should().Be(UserDataStatus.Success);
+        (await folders.ListAsync(ada, child, ct))!.Folders.Should().ContainSingle().Which.FolderId.Should().Be(grandchild);
+        (await folders.ListAsync(ada, folderId: null, ct))!.Folders.Count.Should().Be(2);
     }
 
     [Fact]
-    public async Task ShortcutsRecheckPermissionsAndNeverDeleteTheEntity()
+    public async Task ShortcutsRecheckPermissionsAndNeverDeleteTheEntityAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         using var database = new UserDataDatabase();
         await database.SetUpAsync(ct);
         var resolver = new NoteResolver(database.Ada);
-        using var services = database.BuildServices(resolver);
+        await using var services = database.BuildServices(resolver);
         using var scope = services.CreateScope();
         var folders = scope.ServiceProvider.GetRequiredService<IUserFolderStore<Guid>>();
         var ada = database.Ada;
         var grace = database.Grace;
-        var primary = Assert.IsType<Guid>((await folders.CreateAsync(ada, null, "Primary", ct)).FolderId);
-        var secondary = Assert.IsType<Guid>((await folders.CreateAsync(ada, null, "Secondary", ct)).FolderId);
-        var foreign = Assert.IsType<Guid>((await folders.CreateAsync(grace, null, "Grace", ct)).FolderId);
+        var primary = Assert.IsType<Guid>((await folders.CreateAsync(ada, parentFolderId: null, "Primary", ct)).FolderId);
+        var secondary = Assert.IsType<Guid>((await folders.CreateAsync(ada, parentFolderId: null, "Secondary", ct)).FolderId);
+        var foreign = Assert.IsType<Guid>((await folders.CreateAsync(grace, parentFolderId: null, "Grace", ct)).FolderId);
         var note = new EntityReference("note", "private");
 
-        Assert.Equal(UserDataStatus.NotFound, await folders.LinkAsync(ada, primary, new("unknown", "private"), ct));
-        Assert.Equal(UserDataStatus.NotFound, await folders.LinkAsync(ada, primary, new(note.EntityKind, "missing"), ct));
-        Assert.Equal(UserDataStatus.NotFound, await folders.LinkAsync(grace, foreign, note, ct));
-        Assert.Equal(UserDataStatus.NotFound, await folders.LinkAsync(ada, foreign, note, ct));
-        Assert.Equal(UserDataStatus.Success, await folders.LinkAsync(ada, primary, note, ct));
-        Assert.Equal(UserDataStatus.Conflict, await folders.LinkAsync(ada, primary, note, ct));
-        Assert.Equal(UserDataStatus.Success, await folders.LinkAsync(ada, secondary, note, ct));
-        Assert.Equal(note, Assert.Single((await folders.ListAsync(ada, primary, ct))!.Items).Entity);
+        (await folders.LinkAsync(ada, primary, new("unknown", "private"), ct)).Should().Be(UserDataStatus.NotFound);
+        (await folders.LinkAsync(ada, primary, new(note.EntityKind, "missing"), ct)).Should().Be(UserDataStatus.NotFound);
+        (await folders.LinkAsync(grace, foreign, note, ct)).Should().Be(UserDataStatus.NotFound);
+        (await folders.LinkAsync(ada, foreign, note, ct)).Should().Be(UserDataStatus.NotFound);
+        (await folders.LinkAsync(ada, primary, note, ct)).Should().Be(UserDataStatus.Success);
+        (await folders.LinkAsync(ada, primary, note, ct)).Should().Be(UserDataStatus.Conflict);
+        (await folders.LinkAsync(ada, secondary, note, ct)).Should().Be(UserDataStatus.Success);
+        (await folders.ListAsync(ada, primary, ct))!.Items.Should().ContainSingle().Which.Entity.Should().Be(note);
 
         resolver.AllowRead = false;
-        Assert.Empty((await folders.ListAsync(ada, primary, ct))!.Items);
-        Assert.Equal(UserDataStatus.Conflict, await folders.DeleteAsync(ada, primary, ct));
-        Assert.Equal(UserDataStatus.NotFound, await folders.ClearItemsAsync(grace, primary, ct));
-        Assert.Equal(UserDataStatus.Success, await folders.UnlinkAsync(ada, primary, new(note.EntityKind, "missing"), ct));
-        Assert.Equal(UserDataStatus.Success, await folders.UnlinkAsync(ada, primary, note, ct));
-        Assert.Equal(UserDataStatus.Success, await folders.DeleteAsync(ada, primary, ct));
+        (await folders.ListAsync(ada, primary, ct))!.Items.Should().BeEmpty();
+        (await folders.DeleteAsync(ada, primary, ct)).Should().Be(UserDataStatus.Conflict);
+        (await folders.ClearItemsAsync(grace, primary, ct)).Should().Be(UserDataStatus.NotFound);
+        (await folders.UnlinkAsync(ada, primary, new(note.EntityKind, "missing"), ct)).Should().Be(UserDataStatus.Success);
+        (await folders.UnlinkAsync(ada, primary, note, ct)).Should().Be(UserDataStatus.Success);
+        (await folders.DeleteAsync(ada, primary, ct)).Should().Be(UserDataStatus.Success);
         resolver.AllowRead = true;
-        Assert.Equal(note, Assert.Single((await folders.ListAsync(ada, secondary, ct))!.Items).Entity);
-        Assert.Equal(UserDataStatus.Success, await folders.ClearItemsAsync(ada, secondary, ct));
-        Assert.True(await resolver.CanReadAsync(ada, note.EntityKey, ct));
-        Assert.Equal(UserDataStatus.Success, await folders.DeleteAsync(ada, secondary, ct));
+        (await folders.ListAsync(ada, secondary, ct))!.Items.Should().ContainSingle().Which.Entity.Should().Be(note);
+        (await folders.ClearItemsAsync(ada, secondary, ct)).Should().Be(UserDataStatus.Success);
+        (await resolver.CanReadAsync(ada, note.EntityKey, ct)).Should().BeTrue();
+        (await folders.DeleteAsync(ada, secondary, ct)).Should().Be(UserDataStatus.Success);
     }
 
     [Fact]
-    public async Task DeletingIdentityUserCascadesAcrossProfilesFoldersAndItems()
+    public async Task DeletingIdentityUserCascadesAcrossProfilesFoldersAndItemsAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         using var database = new UserDataDatabase();
         await database.SetUpAsync(ct);
-        using var services = database.BuildServices(new NoteResolver(database.Ada));
+        await using var services = database.BuildServices(new NoteResolver(database.Ada));
         using var scope = services.CreateScope();
         var profiles = scope.ServiceProvider.GetRequiredService<IUserProfileStore<Guid, TestProfile>>();
         var folders = scope.ServiceProvider.GetRequiredService<IUserFolderStore<Guid>>();
         var ada = database.Ada;
         var grace = database.Grace;
-        var profile = new TestProfile("Ada", new ProfilePreferences("en-GB", true));
-        Assert.Equal(UserDataStatus.Success, (await profiles.SaveAsync(ada, profile, null, ct)).Status);
-        var root = Assert.IsType<Guid>((await folders.CreateAsync(ada, null, "root", ct)).FolderId);
+        var profile = new TestProfile("Ada", new ProfilePreferences("en-GB", Notify: true));
+        (await profiles.SaveAsync(ada, profile, expectedRevision: null, ct)).Status.Should().Be(UserDataStatus.Success);
+        var root = Assert.IsType<Guid>((await folders.CreateAsync(ada, parentFolderId: null, "root", ct)).FolderId);
         var child = Assert.IsType<Guid>((await folders.CreateAsync(ada, root, "child", ct)).FolderId);
-        Assert.Equal(UserDataStatus.Success, await folders.LinkAsync(ada, child, new("note", "private"), ct));
-        Assert.Equal(UserDataStatus.Success, (await folders.CreateAsync(grace, null, "unrelated", ct)).Status);
+        (await folders.LinkAsync(ada, child, new("note", "private"), ct)).Should().Be(UserDataStatus.Success);
+        (await folders.CreateAsync(grace, parentFolderId: null, "unrelated", ct)).Status.Should().Be(UserDataStatus.Success);
 
-        using var connection = database.Provide();
+        await using var connection = database.Provide();
         await connection.OpenAsync(ct);
         await connection.ExecuteAsync(new CommandDefinition(
             "DELETE FROM aspnetusers WHERE Id = @Id", new { Id = ada.ToString("D") }, cancellationToken: ct));
-        Assert.Null(await profiles.GetAsync(ada, ct));
-        Assert.Null(await folders.ListAsync(ada, child, ct));
-        Assert.Empty((await folders.ListAsync(ada, null, ct))!.Folders);
-        Assert.Single((await folders.ListAsync(grace, null, ct))!.Folders);
-        Assert.Equal(0, await connection.ExecuteScalarAsync<int>(new CommandDefinition("SELECT COUNT(*) FROM identity_folder_items", cancellationToken: ct)));
+        (await profiles.GetAsync(ada, ct)).Should().BeNull();
+        (await folders.ListAsync(ada, child, ct)).Should().BeNull();
+        (await folders.ListAsync(ada, folderId: null, ct))!.Folders.Should().BeEmpty();
+        (await folders.ListAsync(grace, folderId: null, ct))!.Folders.Should().ContainSingle();
+        (await connection.ExecuteScalarAsync<int>(new CommandDefinition("SELECT COUNT(*) FROM identity_folder_items", cancellationToken: ct))).Should().Be(0);
     }
 
     [Fact]
-    public async Task StoresSupportStringAndNumericIdentityKeys()
+    public async Task StoresSupportStringAndNumericIdentityKeysAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         using var textDatabase = new UserDataDatabase();
@@ -202,7 +203,7 @@ public sealed class SqliteUserDataTests
         await CheckKeyAsync(textDatabase, textDatabase.Ada.ToString("D"), ct);
 
         using var numericDatabase = new UserDataDatabase();
-        using var connection = numericDatabase.Provide();
+        await using var connection = numericDatabase.Provide();
         await connection.OpenAsync(ct);
         await connection.ExecuteAsync(new CommandDefinition(
             "CREATE TABLE aspnetusers (Id INTEGER PRIMARY KEY); INSERT INTO aspnetusers VALUES (42), (5000000000);",
@@ -220,15 +221,15 @@ public sealed class SqliteUserDataTests
         collection.AddSingleton<IIdentityDbConnectionProvider<SqliteConnection>>(database);
         collection.AddSqliteUserProfiles<TKey, TestProfile>(static _ => true);
         collection.AddSqliteUserFolders<TKey>();
-        using var services = collection.BuildServiceProvider();
+        await using var services = collection.BuildServiceProvider();
         using var scope = services.CreateScope();
         var profiles = scope.ServiceProvider.GetRequiredService<IUserProfileStore<TKey, TestProfile>>();
         var folders = scope.ServiceProvider.GetRequiredService<IUserFolderStore<TKey>>();
-        var profile = new TestProfile("Ada", new ProfilePreferences("en-GB", true));
-        Assert.Equal(UserDataStatus.Success, (await profiles.SaveAsync(key, profile, null, cancellationToken)).Status);
-        Assert.Equal(profile, (await profiles.GetAsync(key, cancellationToken))?.Profile);
-        Assert.Equal(UserDataStatus.Success, (await folders.CreateAsync(key, null, "Root", cancellationToken)).Status);
-        Assert.Single((await folders.ListAsync(key, null, cancellationToken))!.Folders);
+        var profile = new TestProfile("Ada", new ProfilePreferences("en-GB", Notify: true));
+        (await profiles.SaveAsync(key, profile, expectedRevision: null, cancellationToken)).Status.Should().Be(UserDataStatus.Success);
+        ((await profiles.GetAsync(key, cancellationToken))?.Profile).Should().Be(profile);
+        (await folders.CreateAsync(key, parentFolderId: null, "Root", cancellationToken)).Status.Should().Be(UserDataStatus.Success);
+        (await folders.ListAsync(key, folderId: null, cancellationToken))!.Folders.Should().ContainSingle();
     }
 
     private sealed record TestProfile(string Name, ProfilePreferences Preferences);
@@ -262,7 +263,7 @@ public sealed class SqliteUserDataTests
 
         public async Task SetUpAsync(CancellationToken cancellationToken)
         {
-            using var connection = Provide();
+            await using var connection = Provide();
             await connection.OpenAsync(cancellationToken);
             await connection.ExecuteAsync(new CommandDefinition(
                 "CREATE TABLE aspnetusers (Id TEXT NOT NULL PRIMARY KEY); INSERT INTO aspnetusers VALUES (@Ada), (@Grace);",

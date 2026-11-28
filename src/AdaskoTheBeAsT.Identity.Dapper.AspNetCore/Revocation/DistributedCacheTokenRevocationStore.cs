@@ -25,7 +25,7 @@ public sealed class DistributedCacheTokenRevocationStore : ITokenRevocationStore
         _timeProvider = timeProvider;
     }
 
-    public async Task RevokeAsync(
+    public Task RevokeAsync(
         TokenRevocationEntry entry,
         CancellationToken cancellationToken)
     {
@@ -33,7 +33,7 @@ public sealed class DistributedCacheTokenRevocationStore : ITokenRevocationStore
         var nowUtc = _timeProvider.GetUtcNow();
         if (entry.ExpiresAtUtc <= nowUtc)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         var cacheKey = ComputeCacheKey(entry.Issuer, entry.SubjectType, entry.SubjectKey);
@@ -46,7 +46,7 @@ public sealed class DistributedCacheTokenRevocationStore : ITokenRevocationStore
             AbsoluteExpiration = entry.ExpiresAtUtc,
         };
 
-        await _cache.SetStringAsync(cacheKey, payload, cacheOptions, cancellationToken).ConfigureAwait(false);
+        return _cache.SetStringAsync(cacheKey, payload, cacheOptions, cancellationToken);
     }
 
     public async Task<bool> IsRevokedAsync(

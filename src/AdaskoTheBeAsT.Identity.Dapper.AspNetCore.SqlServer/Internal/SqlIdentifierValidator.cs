@@ -1,13 +1,15 @@
 using System;
-using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.Internal;
 
 internal static partial class SqlIdentifierValidator
 {
+    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex IdentifierRegex { get; }
+
     public static bool IsValid(string? identifier) =>
-        !string.IsNullOrWhiteSpace(identifier) && IdentifierRegex().IsMatch(identifier);
+        !string.IsNullOrWhiteSpace(identifier) && IdentifierRegex.IsMatch(identifier);
 
     public static string QuoteIdentifier(
         string identifier,
@@ -15,13 +17,10 @@ internal static partial class SqlIdentifierValidator
     {
         if (!IsValid(identifier))
         {
-            throw new InvalidOperationException(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"Invalid SQL identifier configured for {parameterDescription}."));
+            throw new InvalidOperationException($"Invalid SQL identifier configured for {parameterDescription}.");
         }
 
-        return string.Create(CultureInfo.InvariantCulture, $"[{identifier}]");
+        return $"[{identifier}]";
     }
 
     public static string QuoteQualifiedTable(
@@ -30,9 +29,6 @@ internal static partial class SqlIdentifierValidator
     {
         var quotedSchema = QuoteIdentifier(schemaName, nameof(schemaName));
         var quotedTable = QuoteIdentifier(tableName, nameof(tableName));
-        return string.Create(CultureInfo.InvariantCulture, $"{quotedSchema}.{quotedTable}");
+        return $"{quotedSchema}.{quotedTable}";
     }
-
-    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex IdentifierRegex();
 }

@@ -18,13 +18,13 @@ internal sealed class SqlIntegUserStore :
 
     public Task<IdentityResult> CreateAsync(SqlIntegUser user, CancellationToken cancellationToken)
     {
-        _users[user.Id] = user;
+        _users.AddOrUpdate(user.Id, static (_, value) => value, static (_, _, value) => value, user);
         return Task.FromResult(IdentityResult.Success);
     }
 
     public Task<IdentityResult> UpdateAsync(SqlIntegUser user, CancellationToken cancellationToken)
     {
-        _users.AddOrUpdate(user.Id, user, (_, _) => user);
+        _users[user.Id] = user;
         return Task.FromResult(IdentityResult.Success);
     }
 

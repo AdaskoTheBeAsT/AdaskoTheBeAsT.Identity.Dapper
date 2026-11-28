@@ -32,7 +32,7 @@ function Assert-PackageAssets([string] $Package, [string[]] $ExpectedEntries, [s
         if ($differences) {
             throw "Unexpected lib/analyzer assets in ${Package}: $($differences | Out-String)"
         }
-        if ($ExpectJwtSchema -and !$archive.GetEntry('sql/IdentityJwt.sql')) {
+        if ($ExpectJwtSchema -and -not $archive.GetEntry('sql/IdentityJwt.sql')) {
             throw "$Package is missing its JWT migration script."
         }
     }
@@ -44,7 +44,7 @@ function Assert-PackageAssets([string] $Package, [string[]] $ExpectedEntries, [s
         $symbols = [IO.Compression.ZipFile]::OpenRead((Join-Path $feed "$Package.$version.snupkg"))
         try {
             foreach ($framework in $frameworks) {
-                if (!$symbols.GetEntry("lib/$framework/$Package.pdb")) {
+                if (-not $symbols.GetEntry("lib/$framework/$Package.pdb")) {
                     throw "$Package is missing symbols for $framework."
                 }
             }
@@ -63,7 +63,7 @@ function Restore-Consumer([string] $Project, [string[]] $RuntimePackages) {
         foreach ($package in $RuntimePackages) {
             $compileAssets = $assets.targets[$framework]["$Package/$version"].compile
             $expected = "lib/$framework/$Package.dll"
-            if (!$compileAssets -or !$compileAssets.Contains($expected)) {
+            if (-not $compileAssets -or -not $compileAssets.Contains($expected)) {
                 throw "$Project did not resolve $expected from the local package."
             }
         }

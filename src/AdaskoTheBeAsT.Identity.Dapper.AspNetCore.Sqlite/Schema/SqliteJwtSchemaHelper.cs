@@ -9,7 +9,7 @@ public static class SqliteJwtSchemaHelper
     private static readonly SqlDialect Dialect = new(SqlEngine.Sqlite);
 
     public static IReadOnlyList<string> BuildSchemaStatements(IdentityJwtSqliteOptions options) =>
-        RelationalSchema.Statements(CreateDatabase(options, null, TimeProvider.System, validateConnection: false));
+        RelationalSchema.Statements(CreateDatabase(options, services: null, TimeProvider.System, validateConnection: false));
 
     public static Task EnsureSchemaAndTablesAsync(
         IdentityJwtSqliteOptions options,

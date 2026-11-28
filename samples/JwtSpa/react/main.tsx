@@ -24,7 +24,7 @@ function App() {
       </header>
 
       {error && <p className="error" role="alert">{error}</p>}
-      {message && <p className="notice" role="status">{message}</p>}
+      {message && <output className="notice">{message}</output>}
 
       {recoveryCodes.length > 0 && (
         <section className="panel" aria-labelledby="recovery-title">
@@ -63,7 +63,8 @@ function App() {
         <section className="panel">
           <h2>Verify your sign-in</h2>
           <form onSubmit={event => { event.preventDefault(); setCode(''); void auth.verify(selected, code); }}>
-            <label>Method
+            <label>
+              <span>Method</span>
               <select value={selected} onChange={event => { setMethod(event.target.value); setCode(''); }} required>
                 {screen.methods.map(choice => <option key={choice} value={choice}>{choice}</option>)}
               </select>

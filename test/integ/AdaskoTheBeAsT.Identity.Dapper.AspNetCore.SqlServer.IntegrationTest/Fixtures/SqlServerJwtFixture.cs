@@ -10,14 +10,9 @@ using Xunit;
 
 namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.IntegrationTest.Fixtures;
 
-public sealed class SqlServerJwtFixture : IAsyncLifetime
+public sealed partial class SqlServerJwtFixture : IAsyncLifetime
 {
     public const string CustomSchemaName = "auth_custom";
-
-    private static readonly Regex GoBatchSplitter = new(
-        @"^\s*GO\s*$",
-        RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture,
-        TimeSpan.FromSeconds(5));
 
     private readonly string _dbName = $"IdentityJwtIntegDb_{Guid.NewGuid():N}";
 
@@ -29,6 +24,9 @@ public sealed class SqlServerJwtFixture : IAsyncLifetime
     private string? _localDbMasterConnectionString;
 
     public string ConnectionString { get; private set; } = string.Empty;
+
+    [GeneratedRegex(@"^\s*GO\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 5000)]
+    private static partial Regex GoBatchSplitter { get; }
 
     public async ValueTask InitializeAsync()
     {
@@ -62,7 +60,7 @@ public sealed class SqlServerJwtFixture : IAsyncLifetime
         {
             SqlConnection.ClearAllPools();
             await using var masterConn = new SqlConnection(_localDbMasterConnectionString);
-            await masterConn.OpenAsync();
+            await masterConn.OpenAsync(Xunit.TestContext.Current.CancellationToken);
             await masterConn.ExecuteAsync(
                 $"IF DB_ID(N'{_dbName}') IS NOT NULL BEGIN ALTER DATABASE [{_dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{_dbName}]; END;");
         }
@@ -110,7 +108,7 @@ public sealed class SqlServerJwtFixture : IAsyncLifetime
         await using var stream = typeof(SqlServerJwtFixture).Assembly.GetManifestResourceStream(resourceName)
             ?? throw new InvalidOperationException($"Missing embedded SQL script: {resourceName}");
         using var reader = new StreamReader(stream);
-        return await reader.ReadToEndAsync();
+        return await reader.ReadToEndAsync(Xunit.TestContext.Current.CancellationToken);
     }
 
     private async Task<string> AcquireMasterConnectionStringAsync(CancellationToken ct)

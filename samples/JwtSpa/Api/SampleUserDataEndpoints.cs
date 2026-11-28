@@ -64,7 +64,7 @@ internal static class SampleUserDataEndpoints
     }
 
     private static Task<IResult> ListRootAsync(HttpContext context, IUserFolderStore<Guid> store, CancellationToken cancellationToken)
-        => ListAsync(context, store, null, cancellationToken);
+        => ListAsync(context, store, folderId: null, cancellationToken);
 
     private static Task<IResult> ListFolderAsync(
         HttpContext context, IUserFolderStore<Guid> store, Guid folderId, CancellationToken cancellationToken)

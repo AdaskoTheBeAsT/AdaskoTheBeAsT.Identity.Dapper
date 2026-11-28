@@ -78,14 +78,14 @@ public sealed class InMemoryMfaChallengeStore : IMfaChallengeStore
         cancellationToken.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(tokenHash))
         {
-            return Task.FromResult(new MfaChallengeAttemptResult(MfaChallengeAttemptStatus.NotFoundOrExpired, null));
+            return Task.FromResult(new MfaChallengeAttemptResult(MfaChallengeAttemptStatus.NotFoundOrExpired, Record: null));
         }
 
         lock (_sync)
         {
             if (!_byHash.TryGetValue(tokenHash, out var node))
             {
-                return Task.FromResult(new MfaChallengeAttemptResult(MfaChallengeAttemptStatus.NotFoundOrExpired, null));
+                return Task.FromResult(new MfaChallengeAttemptResult(MfaChallengeAttemptStatus.NotFoundOrExpired, Record: null));
             }
 
             var current = node.Value;
@@ -93,7 +93,7 @@ public sealed class InMemoryMfaChallengeStore : IMfaChallengeStore
             {
                 _order.Remove(node);
                 _byHash.Remove(tokenHash);
-                return Task.FromResult(new MfaChallengeAttemptResult(MfaChallengeAttemptStatus.NotFoundOrExpired, null));
+                return Task.FromResult(new MfaChallengeAttemptResult(MfaChallengeAttemptStatus.NotFoundOrExpired, Record: null));
             }
 
             var nextAttempt = current.AttemptCount + 1;
@@ -205,14 +205,14 @@ public sealed class InMemoryMfaChallengeStore : IMfaChallengeStore
                 hashKeyId,
                 MfaChallengePurpose.OtpReplayGuard,
                 userId,
-                null,
+                SecurityStamp: null,
                 string.Empty,
-                null,
-                null,
+                SelectedMethod: null,
+                OtpCodeHash: null,
                 0,
                 1,
                 0,
-                null,
+                ResendAvailableAtUtc: null,
                 nowUtc,
                 expiresAtUtc);
             StoreInternal(guard);

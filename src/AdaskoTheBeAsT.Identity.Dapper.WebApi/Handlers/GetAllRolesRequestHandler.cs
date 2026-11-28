@@ -22,7 +22,7 @@ public class GetAllRolesRequestHandler
         _mapper = mapper;
     }
 
-    public async Task<IEnumerable<RoleModel>> Handle(
+    public async Task<IEnumerable<RoleModel>> HandleAsync(
         GetAllRolesRequest request,
         CancellationToken cancellationToken)
     {

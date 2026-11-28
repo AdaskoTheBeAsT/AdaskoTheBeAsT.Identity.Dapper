@@ -52,7 +52,7 @@ public class UserController : ControllerBase
         try
         {
             var request = _mapper.MapToCreateUserRequest(userModel);
-            var result = await _createHandler.Handle(request, HttpContext.RequestAborted).ConfigureAwait(continueOnCapturedContext: false);
+            var result = await _createHandler.HandleAsync(request, HttpContext.RequestAborted).ConfigureAwait(continueOnCapturedContext: false);
             return result.Succeeded ? Ok() : ToIdentityValidationProblem(result);
         }
         catch (Exception)
@@ -72,7 +72,7 @@ public class UserController : ControllerBase
         try
         {
             var request = new GetUserByIdRequest { UserId = id };
-            var user = await _getByIdHandler.Handle(request, HttpContext.RequestAborted).ConfigureAwait(continueOnCapturedContext: false);
+            var user = await _getByIdHandler.HandleAsync(request, HttpContext.RequestAborted).ConfigureAwait(continueOnCapturedContext: false);
             if (user == null)
             {
                 return Problem(
@@ -103,7 +103,7 @@ public class UserController : ControllerBase
         {
             var request = _mapper.MapToUpdateUserRequest(updateUserModel);
             request.UserId = id;
-            var result = await _updateHandler.Handle(request, HttpContext.RequestAborted).ConfigureAwait(continueOnCapturedContext: false);
+            var result = await _updateHandler.HandleAsync(request, HttpContext.RequestAborted).ConfigureAwait(continueOnCapturedContext: false);
             if (result.Succeeded)
             {
                 return NoContent();
@@ -130,7 +130,7 @@ public class UserController : ControllerBase
         try
         {
             var request = new DeleteUserRequest { UserId = id };
-            var result = await _deleteHandler.Handle(request, HttpContext.RequestAborted).ConfigureAwait(continueOnCapturedContext: false);
+            var result = await _deleteHandler.HandleAsync(request, HttpContext.RequestAborted).ConfigureAwait(continueOnCapturedContext: false);
             if (result.Succeeded)
             {
                 return NoContent();

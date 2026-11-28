@@ -28,6 +28,8 @@ namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.IntegrationTest;
 [Collection(SqlServerJwtCollection.Name)]
 public sealed class SqlServerClaimCatalogAndTransformationIntegrationTests(SqlServerJwtFixture fixture)
 {
+    private const string FixturePassword = "Password123!";
+
     [Fact]
     public async Task CatalogCrudAndUpsertSemanticsWorkAsync()
     {
@@ -44,7 +46,7 @@ public sealed class SqlServerClaimCatalogAndTransformationIntegrationTests(SqlSe
         var customKind = await catalog.UpsertClaimKindAsync(
             new ClaimKindUpsertRequest("AuditClaim", "Audit trail claim kind", IncludeInAccessToken: false, IncludeInTransformation: true, IsActive: true),
             ct);
-        customKind.Id.Should().BeGreaterThan(0);
+        customKind.Id.Should().BePositive();
 
         var updatedCustomKind = await catalog.UpsertClaimKindAsync(
             new ClaimKindUpsertRequest("AuditClaim", "Updated audit description", IncludeInAccessToken: false, IncludeInTransformation: true, IsActive: false),
@@ -120,7 +122,7 @@ public sealed class SqlServerClaimCatalogAndTransformationIntegrationTests(SqlSe
 
         using var loginResp = await client.PostAsJsonAsync(
             "/auth/login",
-            new JwtLoginRequest { UserName = $"{prefix}_user", Password = "Password123!" },
+            new JwtLoginRequest { UserName = $"{prefix}_user", Password = FixturePassword },
             ct);
         loginResp.StatusCode.Should().Be(HttpStatusCode.OK);
         var loginPayload = await loginResp.Content.ReadFromJsonAsync<JwtLoginResponse>(ct);
@@ -173,13 +175,13 @@ public sealed class SqlServerClaimCatalogAndTransformationIntegrationTests(SqlSe
     private static async Task SeedPrefixedCatalogAsync(IJwtClaimCatalogStore catalog, string prefix, CancellationToken ct)
     {
         await catalog.UpsertClaimDefinitionAsync(
-            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.FrontendClaim, $"{prefix}:ui:dashboard", ClaimValueTypes.Boolean, "Dashboard UI", null, true),
+            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.FrontendClaim, $"{prefix}:ui:dashboard", ClaimValueTypes.Boolean, "Dashboard UI", Description: null, IsActive: true),
             ct);
         await catalog.UpsertClaimDefinitionAsync(
-            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.BackendClaim, $"{prefix}:api:export", ClaimValueTypes.Boolean, "Export API", null, true),
+            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.BackendClaim, $"{prefix}:api:export", ClaimValueTypes.Boolean, "Export API", Description: null, IsActive: true),
             ct);
         await catalog.UpsertClaimDefinitionAsync(
-            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.DataClaim, $"{prefix}:data:dept_id", ClaimValueTypes.Integer32, "Department Id", null, true),
+            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.DataClaim, $"{prefix}:data:dept_id", ClaimValueTypes.Integer32, "Department Id", Description: null, IsActive: true),
             ct);
     }
 
@@ -325,19 +327,20 @@ public sealed class SqlServerClaimCatalogAndTransformationIntegrationTests(SqlSe
     {
         var catalog = host.Services.GetRequiredService<IJwtClaimCatalogStore>();
         await catalog.UpsertClaimDefinitionAsync(
-            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.FrontendClaim, $"{prefix}:ui:ledger", ClaimValueTypes.Boolean, "Ledger UI", null, true),
+            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.FrontendClaim, $"{prefix}:ui:ledger", ClaimValueTypes.Boolean, "Ledger UI", Description: null, IsActive: true),
             ct);
         await catalog.UpsertClaimDefinitionAsync(
-            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.BackendClaim, $"{prefix}:api:ledger:post", ClaimValueTypes.Boolean, "Ledger Post", null, true),
+            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.BackendClaim, $"{prefix}:api:ledger:post", ClaimValueTypes.Boolean, "Ledger Post", Description: null, IsActive: true),
             ct);
         await catalog.UpsertClaimDefinitionAsync(
-            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.DataClaim, $"{prefix}:data:unit_id", ClaimValueTypes.Integer32, "Unit Id", null, true),
+            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.DataClaim, $"{prefix}:data:unit_id", ClaimValueTypes.Integer32, "Unit Id", Description: null, IsActive: true),
             ct);
 
-        using var scope = host.Services.CreateScope();
+        await using var scope = host.Services.CreateAsyncScope();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<SqlIntegUser>>();
         var user = new SqlIntegUser { UserName = $"{prefix}_user" };
-        await userManager.CreateAsync(user, "Password123!");
+        var result = await userManager.CreateAsync(user, FixturePassword);
+        result.Succeeded.Should().BeTrue();
         await userManager.AddClaimsAsync(
             user,
             [
@@ -362,7 +365,7 @@ public sealed class SqlServerClaimCatalogAndTransformationIntegrationTests(SqlSe
             schemaName: SqlServerJwtFixture.CustomSchemaName,
             identitySchemaName: "dbo");
         await customScope.ClaimCatalogStore.UpsertClaimDefinitionAsync(
-            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.BackendClaim, $"{prefix}:api:export", ClaimValueTypes.Boolean, "Export API Custom", null, true),
+            new ClaimDefinitionUpsertRequest(IdentityClaimKindNames.BackendClaim, $"{prefix}:api:export", ClaimValueTypes.Boolean, "Export API Custom", Description: null, IsActive: true),
             ct);
 
         var resolvedCrossSchema = await customScope.ClaimCatalogStore.GetUserClaimsForTransformationAsync(

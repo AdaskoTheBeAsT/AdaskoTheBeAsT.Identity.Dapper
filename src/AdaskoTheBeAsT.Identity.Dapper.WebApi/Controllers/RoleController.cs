@@ -41,7 +41,7 @@ public class RoleController : ControllerBase
         try
         {
             var request = _mapper.MapToCreateRoleRequest(roleModel);
-            var result = await _createRoleHandler.Handle(request, HttpContext.RequestAborted).ConfigureAwait(continueOnCapturedContext: false);
+            var result = await _createRoleHandler.HandleAsync(request, HttpContext.RequestAborted).ConfigureAwait(continueOnCapturedContext: false);
             if (result.Succeeded)
             {
                 return Ok();
@@ -68,7 +68,7 @@ public class RoleController : ControllerBase
         try
         {
             var request = new GetAllRolesRequest { Offset = offset, PageSize = pageSize };
-            var roles = await _getAllRolesHandler.Handle(request, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+            var roles = await _getAllRolesHandler.HandleAsync(request, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
             return Ok(roles);
         }
         catch (OperationCanceledException)

@@ -61,7 +61,7 @@ internal sealed class RelationalRevocationStore(RelationalDatabase database) : I
                     Key(context.Issuer, RevocationSubjectType.Jti, context.JwtId),
                     Key(context.Issuer, RevocationSubjectType.SessionId, context.SessionId),
                     Key(context.Issuer, RevocationSubjectType.UserId, context.UserId)).ConfigureAwait(false);
-                return rows.Any(entry => entry.SubjectType != RevocationSubjectType.UserId ||
+                return rows.Exists(entry => entry.SubjectType != RevocationSubjectType.UserId ||
                     !entry.RevokedBeforeUtc.HasValue || !context.IssuedAtUtc.HasValue ||
                     context.IssuedAtUtc.Value <= entry.RevokedBeforeUtc.Value);
             },

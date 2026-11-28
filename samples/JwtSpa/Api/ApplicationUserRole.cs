@@ -2,6 +2,4 @@ using Microsoft.AspNetCore.Identity;
 
 namespace JwtSpa.Api;
 
-public sealed class ApplicationUserRole : IdentityUserRole<Guid>
-{
-}
+public sealed class ApplicationUserRole : IdentityUserRole<Guid>;

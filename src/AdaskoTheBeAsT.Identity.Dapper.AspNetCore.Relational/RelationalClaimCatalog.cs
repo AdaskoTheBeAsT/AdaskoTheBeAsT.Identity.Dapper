@@ -126,7 +126,7 @@ internal sealed class RelationalClaimCatalog(RelationalDatabase database) : IJwt
         var row = new ClaimKindRecord(id, request.Name, request.Description, request.IncludeInAccessToken, request.IncludeInTransformation, request.IsActive);
         if (current == null)
         {
-            await RelationalRows.InsertAsync(session, _kinds, key, row, long.MaxValue, ordinal: id).ConfigureAwait(false);
+            await RelationalRows.InsertAsync(session, _kinds, key, row, long.MaxValue, new RelationalRows.IndexValues(Ordinal: id)).ConfigureAwait(false);
         }
         else
         {
@@ -158,7 +158,7 @@ internal sealed class RelationalClaimCatalog(RelationalDatabase database) : IJwt
             request.IsActive);
         if (existing == null)
         {
-            await RelationalRows.InsertAsync(session, _claims, key, row, long.MaxValue, scope: kindKey, ordinal: id).ConfigureAwait(false);
+            await RelationalRows.InsertAsync(session, _claims, key, row, long.MaxValue, new RelationalRows.IndexValues(Scope: kindKey, Ordinal: id)).ConfigureAwait(false);
         }
         else
         {

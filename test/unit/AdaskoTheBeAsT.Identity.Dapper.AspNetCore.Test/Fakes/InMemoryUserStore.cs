@@ -383,7 +383,7 @@ internal sealed class InMemoryUserStore :
         lock (_sync)
         {
             return Task.FromResult<IList<TestUser>>(
-                _users.Values.Where(u => u.Claims.Any(c =>
+                _users.Values.Where(u => u.Claims.Exists(c =>
                     string.Equals(c.Type, claim.Type, StringComparison.Ordinal) &&
                     string.Equals(c.Value, claim.Value, StringComparison.Ordinal))).ToList());
         }

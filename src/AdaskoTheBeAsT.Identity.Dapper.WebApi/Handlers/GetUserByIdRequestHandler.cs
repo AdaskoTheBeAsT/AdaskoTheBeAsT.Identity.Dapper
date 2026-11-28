@@ -21,7 +21,7 @@ public class GetUserByIdRequestHandler
         _mapper = mapper;
     }
 
-    public async Task<UserModel?> Handle(
+    public async Task<UserModel?> HandleAsync(
         GetUserByIdRequest request,
         CancellationToken cancellationToken)
     {

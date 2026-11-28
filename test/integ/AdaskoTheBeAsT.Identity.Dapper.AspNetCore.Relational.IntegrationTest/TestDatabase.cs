@@ -104,16 +104,10 @@ internal sealed class TestDatabase(
         switch (provider)
         {
             case "MySql":
-                builder.AddMySqlJwtStores(options =>
-                {
-                    options.ConnectionString = connectionString;
-                });
+                builder.AddMySqlJwtStores(options => options.ConnectionString = connectionString);
                 break;
             case "MySqlConnector":
-                builder.AddMySqlConnectorJwtStores(options =>
-                {
-                    options.ConnectionString = connectionString;
-                });
+                builder.AddMySqlConnectorJwtStores(options => options.ConnectionString = connectionString);
                 break;
             case "Oracle":
                 builder.AddOracleJwtStores(options =>
@@ -160,16 +154,10 @@ internal sealed class TestDatabase(
         switch (provider)
         {
             case "MySql":
-                builder.AddMySqlTokenRevocationStore(options =>
-                {
-                    options.ConnectionString = connectionString;
-                });
+                builder.AddMySqlTokenRevocationStore(options => options.ConnectionString = connectionString);
                 break;
             case "MySqlConnector":
-                builder.AddMySqlConnectorTokenRevocationStore(options =>
-                {
-                    options.ConnectionString = connectionString;
-                });
+                builder.AddMySqlConnectorTokenRevocationStore(options => options.ConnectionString = connectionString);
                 break;
             case "Oracle":
                 builder.AddOracleTokenRevocationStore(options =>
@@ -213,7 +201,7 @@ internal sealed class TestDatabase(
         var (idType, idLiteral) = provider switch
         {
             "PostgreSql" => ("UUID", $"'{GuidId}'"),
-            "Oracle" => ("RAW(16)", "HEXTORAW('" + Convert.ToHexString(Guid.Parse(GuidId).ToByteArray()) + "')"),
+            "Oracle" => ("RAW(16)", "HEXTORAW('" + Convert.ToHexString(new Guid(0xf1c7e5cd, 0x5162, 0x4547, 0x95, 0x50, 0xea, 0x22, 0x61, 0x5d, 0x51, 0x90) /* f1c7e5cd-5162-4547-9550-ea22615d5190 */.ToByteArray()) + "')"),
             "Sqlite" => ("INTEGER", "42"),
             _ => ("VARCHAR(64)", "'fixture-user'"),
         };

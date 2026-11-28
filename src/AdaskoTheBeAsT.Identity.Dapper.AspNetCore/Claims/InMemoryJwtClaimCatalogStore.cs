@@ -96,9 +96,9 @@ public sealed class InMemoryJwtClaimCatalogStore : IJwtClaimCatalogStore
         {
             var list = _definitionsByType.Values
                 .Select(d => (Def: d, Kind: _kindsById[d.ClaimKindId]))
-                .Where(x => includeInactive || (x.Def.IsActive && x.Kind.IsActive))
-                .Where(x => string.IsNullOrWhiteSpace(claimKindName) ||
-                            string.Equals(x.Kind.Name, claimKindName, StringComparison.OrdinalIgnoreCase))
+                .Where(x => (includeInactive || (x.Def.IsActive && x.Kind.IsActive)) &&
+                            (string.IsNullOrWhiteSpace(claimKindName) ||
+                             string.Equals(x.Kind.Name, claimKindName, StringComparison.OrdinalIgnoreCase)))
                 .OrderBy(x => x.Def.Id)
                 .Select(x => ToDefinitionRecord(x.Def, x.Kind))
                 .ToList();

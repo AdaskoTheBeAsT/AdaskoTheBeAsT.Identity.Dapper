@@ -4,6 +4,4 @@ using Microsoft.AspNetCore.Identity;
 namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Test.Fakes;
 
 [InsertOwnId]
-public sealed class InsertOwnIdGuidTestUser : IdentityUser<Guid>
-{
-}
+public sealed class InsertOwnIdGuidTestUser : IdentityUser<Guid>;

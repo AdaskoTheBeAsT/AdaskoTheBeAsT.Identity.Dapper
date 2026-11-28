@@ -71,12 +71,12 @@ public static class IdentityJwtEndpointRouteBuilderExtensions
                             CancellationToken cancellationToken) =>
                             ExecuteWithRequiredJsonAsync<JwtLoginRequest>(
                                 httpContext,
-                                cancellationToken,
                                 async request =>
                                 {
                                     var result = await authService.LoginAsync(request, cancellationToken).ConfigureAwait(false);
                                     return ToHttpResult(result);
-                                }))
+                                },
+                                cancellationToken))
                     .Produces<JwtLoginResponse>(StatusCodes.Status200OK)
                     .AllowAnonymous(),
                 StatusCodes.Status400BadRequest,
@@ -93,12 +93,12 @@ public static class IdentityJwtEndpointRouteBuilderExtensions
                             CancellationToken cancellationToken) =>
                             ExecuteWithRequiredJsonAsync<JwtRefreshRequest>(
                                 httpContext,
-                                cancellationToken,
                                 async request =>
                                 {
                                     var result = await authService.RefreshAsync(request, cancellationToken).ConfigureAwait(false);
                                     return ToHttpResult(result);
-                                }))
+                                },
+                                cancellationToken))
                     .Produces<JwtLoginResponse>(StatusCodes.Status200OK)
                     .AllowAnonymous(),
                 StatusCodes.Status400BadRequest,
@@ -151,12 +151,12 @@ public static class IdentityJwtEndpointRouteBuilderExtensions
                             CancellationToken cancellationToken) =>
                             ExecuteWithRequiredJsonAsync<JwtMfaVerifyRequest>(
                                 httpContext,
-                                cancellationToken,
                                 async request =>
                                 {
                                     var result = await authService.VerifyMfaAsync(request, cancellationToken).ConfigureAwait(false);
                                     return ToHttpResult(result);
-                                }))
+                                },
+                                cancellationToken))
                     .Produces<JwtLoginResponse>(StatusCodes.Status200OK)
                     .AllowAnonymous(),
                 StatusCodes.Status400BadRequest,
@@ -173,7 +173,6 @@ public static class IdentityJwtEndpointRouteBuilderExtensions
                             CancellationToken cancellationToken) =>
                             ExecuteWithRequiredJsonAsync<JwtMfaResendRequest>(
                                 httpContext,
-                                cancellationToken,
                                 async request =>
                                 {
                                     var result = await authService.ResendMfaCodeAsync(request, cancellationToken).ConfigureAwait(false);
@@ -184,7 +183,8 @@ public static class IdentityJwtEndpointRouteBuilderExtensions
                                     }
 
                                     return ToHttpResult(result);
-                                }))
+                                },
+                                cancellationToken))
                     .Produces<JwtMfaResendResponse>(StatusCodes.Status200OK)
                     .AllowAnonymous(),
                 StatusCodes.Status400BadRequest,
@@ -257,13 +257,13 @@ public static class IdentityJwtEndpointRouteBuilderExtensions
                             CancellationToken cancellationToken) =>
                             ExecuteWithRequiredJsonAsync<JwtMfaAuthenticatorConfirmRequest>(
                                 httpContext,
-                                cancellationToken,
                                 async request =>
                                 {
                                     var result = await mfaService.ConfirmAuthenticatorAsync(httpContext.User, request, cancellationToken)
                                         .ConfigureAwait(false);
                                     return ToHttpResult(result);
-                                }))
+                                },
+                                cancellationToken))
                     .Produces<JwtMfaAuthenticatorConfirmResponse>(StatusCodes.Status200OK)
                     .AllowAnonymous(),
                 StatusCodes.Status400BadRequest,
@@ -289,13 +289,13 @@ public static class IdentityJwtEndpointRouteBuilderExtensions
                             CancellationToken cancellationToken) =>
                             ExecuteWithRequiredJsonAsync<JwtMfaMethodUpdateRequest>(
                                 httpContext,
-                                cancellationToken,
                                 async request =>
                                 {
                                     var result = await mfaService.UpdateMethodAsync(httpContext.User, request, cancellationToken)
                                         .ConfigureAwait(false);
                                     return ToHttpResult(result);
-                                }))
+                                },
+                                cancellationToken))
                     .Produces<JwtMfaMethodUpdateResponse>(StatusCodes.Status200OK)
                     .RequireAuthorization(BearerAuthorizeAttribute),
                 StatusCodes.Status400BadRequest,
@@ -398,13 +398,13 @@ public static class IdentityJwtEndpointRouteBuilderExtensions
                             CancellationToken cancellationToken) =>
                             ExecuteWithRequiredJsonAsync<JwtMfaSetupLinkExchangeRequest>(
                                 httpContext,
-                                cancellationToken,
                                 async request =>
                                 {
                                     var result = await mfaService.ExchangeSetupLinkAsync(request, cancellationToken)
                                         .ConfigureAwait(false);
                                     return ToHttpResult(result);
-                                }))
+                                },
+                                cancellationToken))
                     .Produces<JwtMfaSetupLinkExchangeResponse>(StatusCodes.Status200OK)
                     .AllowAnonymous(),
                 StatusCodes.Status400BadRequest,
@@ -427,14 +427,14 @@ public static class IdentityJwtEndpointRouteBuilderExtensions
                             CancellationToken cancellationToken) =>
                             ExecuteWithRequiredJsonAsync<JwtRegisterRequest>(
                                 httpContext,
-                                cancellationToken,
                                 async request =>
                                 {
                                     var result = await authService.RegisterAsync(request, cancellationToken).ConfigureAwait(false);
                                     return result.Succeeded
                                         ? Results.Json(result.Value, statusCode: StatusCodes.Status201Created)
                                         : ToErrorResult(result);
-                                }))
+                                },
+                                cancellationToken))
                     .Produces<JwtRegisterResponse>(StatusCodes.Status201Created)
                     .AllowAnonymous(),
                 StatusCodes.Status400BadRequest,
@@ -505,8 +505,8 @@ public static class IdentityJwtEndpointRouteBuilderExtensions
 
     private static async Task<IResult> ExecuteWithRequiredJsonAsync<TRequest>(
         HttpContext httpContext,
-        CancellationToken cancellationToken,
-        Func<TRequest, Task<IResult>> handler)
+        Func<TRequest, Task<IResult>> handler,
+        CancellationToken cancellationToken)
         where TRequest : class
     {
         var (problem, request) = await ReadRequiredJsonAsync<TRequest>(httpContext, cancellationToken)

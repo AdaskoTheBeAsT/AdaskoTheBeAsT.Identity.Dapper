@@ -9,7 +9,7 @@ public static class MySqlJwtSchemaHelper
     private static readonly SqlDialect Dialect = new(SqlEngine.MySql);
 
     public static IReadOnlyList<string> BuildSchemaStatements(IdentityJwtMySqlOptions options) =>
-        RelationalSchema.Statements(CreateDatabase(options, null, TimeProvider.System, validateConnection: false));
+        RelationalSchema.Statements(CreateDatabase(options, services: null, TimeProvider.System, validateConnection: false));
 
     public static Task EnsureSchemaAndTablesAsync(
         IdentityJwtMySqlOptions options,

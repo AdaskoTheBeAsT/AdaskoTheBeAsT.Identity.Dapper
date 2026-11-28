@@ -117,7 +117,7 @@ public sealed class JwtClaimTransformationCache : IJwtClaimTransformationCache
 
         return string.Join(
             '|',
-            kindNames.Select(k => k.ToUpperInvariant()).OrderBy(k => k, StringComparer.Ordinal));
+            kindNames.Select(k => k.ToUpperInvariant()).Order(StringComparer.Ordinal));
     }
 
     private static string BuildMemoryKey(
@@ -129,7 +129,7 @@ public sealed class JwtClaimTransformationCache : IJwtClaimTransformationCache
         string generation,
         string userId)
     {
-        var raw = string.Concat(generation, "|", userId);
+        var raw = $"{generation}|{userId}";
         var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
         return string.Concat(DistributedUserPrefix, hash);
     }
@@ -148,33 +148,7 @@ public sealed class JwtClaimTransformationCache : IJwtClaimTransformationCache
         factory?.Invoke(cancellationToken)
         ?? Task.FromResult<IReadOnlyList<ResolvedClaimRecord>>(Array.Empty<ResolvedClaimRecord>());
 
-    private IDistributedCache? ResolveDistributedCache(IdentityJwtClaimKindOptions options) =>
-        options.UseDistributedCache
-            ? _serviceProvider.GetService(typeof(IDistributedCache)) as IDistributedCache
-            : null;
-
-    private async Task<IReadOnlyList<ResolvedClaimRecord>> GetOrCreateMemoryAsync(
-        string userId,
-        string fingerprint,
-        TimeSpan duration,
-        Func<CancellationToken, Task<IReadOnlyList<ResolvedClaimRecord>>> factory,
-        CancellationToken cancellationToken)
-    {
-        var key = BuildMemoryKey(Volatile.Read(ref _memoryGeneration), userId);
-        if (_memoryCache.TryGetValue<CachedClaimPayload>(key, out var cached) &&
-            cached != null &&
-            string.Equals(cached.KindsFingerprint, fingerprint, StringComparison.Ordinal))
-        {
-            return cached.Claims;
-        }
-
-        var loaded = await InvokeFactoryAsync(factory, cancellationToken).ConfigureAwait(false);
-        var payload = new CachedClaimPayload(fingerprint, loaded.ToList());
-        _memoryCache.Set(key, payload, duration);
-        return payload.Claims;
-    }
-
-    private async Task<IReadOnlyList<ResolvedClaimRecord>> GetOrCreateDistributedAsync(
+    private static async Task<IReadOnlyList<ResolvedClaimRecord>> GetOrCreateDistributedAsync(
         IDistributedCache distributedCache,
         string userId,
         string fingerprint,
@@ -206,6 +180,32 @@ public sealed class JwtClaimTransformationCache : IJwtClaimTransformationCache
                 },
                 cancellationToken)
             .ConfigureAwait(false);
+        return payload.Claims;
+    }
+
+    private IDistributedCache? ResolveDistributedCache(IdentityJwtClaimKindOptions options) =>
+        options.UseDistributedCache
+            ? _serviceProvider.GetService(typeof(IDistributedCache)) as IDistributedCache
+            : null;
+
+    private async Task<IReadOnlyList<ResolvedClaimRecord>> GetOrCreateMemoryAsync(
+        string userId,
+        string fingerprint,
+        TimeSpan duration,
+        Func<CancellationToken, Task<IReadOnlyList<ResolvedClaimRecord>>> factory,
+        CancellationToken cancellationToken)
+    {
+        var key = BuildMemoryKey(Volatile.Read(ref _memoryGeneration), userId);
+        if (_memoryCache.TryGetValue<CachedClaimPayload>(key, out var cached) &&
+            cached != null &&
+            string.Equals(cached.KindsFingerprint, fingerprint, StringComparison.Ordinal))
+        {
+            return cached.Claims;
+        }
+
+        var loaded = await InvokeFactoryAsync(factory, cancellationToken).ConfigureAwait(false);
+        var payload = new CachedClaimPayload(fingerprint, loaded.ToList());
+        _memoryCache.Set(key, payload, duration);
         return payload.Claims;
     }
 

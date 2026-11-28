@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Security.Claims;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Claims;
@@ -28,6 +27,10 @@ internal sealed class JwtSessionIssuer<TUser>
     private readonly TimeProvider _timeProvider;
     private readonly IOptionsMonitor<IdentityJwtOptions> _optionsMonitor;
 
+    [SuppressMessage(
+        "Major Code Smell",
+        "S107:Methods should not have too many parameters",
+        Justification = "Session issuance and revocation share independently configurable token providers and stores resolved by DI.")]
     public JwtSessionIssuer(
         UserManager<TUser> userManager,
         IJwtClaimsProvider<TUser> claimsProvider,
@@ -56,31 +59,6 @@ internal sealed class JwtSessionIssuer<TUser>
         _timeProvider = timeProvider;
         _optionsMonitor = optionsMonitor;
     }
-
-    public static string? ExtractUserId(ClaimsPrincipal? principal)
-    {
-        if (principal?.Identity?.IsAuthenticated != true)
-        {
-            return null;
-        }
-
-        return principal.FindFirstValue(IdentityJwtClaimTypes.Subject)
-               ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
-    }
-
-    public static string? ExtractSessionId(ClaimsPrincipal? principal) =>
-        principal?.FindFirstValue(IdentityJwtClaimTypes.SessionId)
-        ?? principal?.FindFirstValue(ClaimTypes.Sid);
-
-    public static string? ExtractJwtId(ClaimsPrincipal? principal) =>
-        principal?.FindFirstValue(IdentityJwtClaimTypes.JwtId);
-
-    public static bool HasMfaAssurance(ClaimsPrincipal? principal) =>
-        principal?.Claims.Any(c =>
-            (string.Equals(c.Type, IdentityJwtClaimTypes.AuthenticationMethods, StringComparison.OrdinalIgnoreCase) ||
-             string.Equals(c.Type, IdentityJwtClaimTypes.MappedAuthenticationMethods, StringComparison.OrdinalIgnoreCase) ||
-             string.Equals(c.Type, ClaimTypes.AuthenticationMethod, StringComparison.OrdinalIgnoreCase)) &&
-            string.Equals(c.Value, "mfa", StringComparison.OrdinalIgnoreCase)) == true;
 
     public async Task<JwtLoginResponse> IssueNewSessionAsync(
         TUser user,
@@ -120,10 +98,10 @@ internal sealed class JwtSessionIssuer<TUser>
             nowUtc,
             refreshExpiresAtUtc,
             sessionExpiresAtUtc,
-            null,
-            null,
-            null,
-            null);
+            ConsumedAtUtc: null,
+            ReplacedByTokenHash: null,
+            RevokedAtUtc: null,
+            RevocationReason: null);
 
         await _refreshTokenStore.StoreAsync(refreshRecord, cancellationToken).ConfigureAwait(false);
 
@@ -172,7 +150,7 @@ internal sealed class JwtSessionIssuer<TUser>
                         sid,
                         nowUtc,
                         retentionExpiryUtc,
-                        null,
+                        RevokedBeforeUtc: null,
                         reason),
                     cancellationToken)
                 .ConfigureAwait(false);
@@ -200,7 +178,7 @@ internal sealed class JwtSessionIssuer<TUser>
                         extraJwtId,
                         nowUtc,
                         retentionExpiryUtc,
-                        null,
+                        RevokedBeforeUtc: null,
                         reason),
                     cancellationToken)
                 .ConfigureAwait(false);

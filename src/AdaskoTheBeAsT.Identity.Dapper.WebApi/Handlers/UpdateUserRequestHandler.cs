@@ -17,7 +17,7 @@ public class UpdateUserRequestHandler : IRequestHandler<UpdateUserRequest, Ident
         _userManager = userManager;
     }
 
-    public async Task<IdentityResult> Handle(UpdateUserRequest request, CancellationToken cancellationToken)
+    public async Task<IdentityResult> HandleAsync(UpdateUserRequest request, CancellationToken cancellationToken)
     {
         if (!request.UserId.HasValue)
         {

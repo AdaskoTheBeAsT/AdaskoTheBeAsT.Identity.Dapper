@@ -15,7 +15,7 @@ public class DeleteUserRequestHandler
         _userManager = userManager;
     }
 
-    public async Task<IdentityResult> Handle(DeleteUserRequest request, CancellationToken cancellationToken)
+    public async Task<IdentityResult> HandleAsync(DeleteUserRequest request, CancellationToken cancellationToken)
     {
         if (!request.UserId.HasValue)
         {
