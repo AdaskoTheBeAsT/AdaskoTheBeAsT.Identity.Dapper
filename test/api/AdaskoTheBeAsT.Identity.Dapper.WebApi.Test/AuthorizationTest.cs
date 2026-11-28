@@ -14,6 +14,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
 
@@ -55,6 +57,29 @@ public sealed class AuthorizationTest : IClassFixture<ApiFactory>
         var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(TestContext.Current.CancellationToken);
         problem.Should().NotBeNull();
         problem.Status.Should().Be((int)HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task RegistrationReturnsFieldErrorsFromIdentityWithoutRequiringRolesAsync()
+    {
+        var handler = new Mock<IRequestHandler<CreateUserRequest, IdentityResult>>(MockBehavior.Strict);
+        handler.Setup(instance => instance.HandleAsync(
+                It.Is<CreateUserRequest>(request => request.UserName == "sample-user" && request.Roles.Count == 0),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(IdentityResult.Failed(
+                new IdentityError { Code = "DuplicateUserName", Description = "That user name is taken." },
+                new IdentityError { Code = string.Empty, Description = "Choose a different user name." }));
+        await using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services => services.AddSingleton(handler.Object)));
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        var ct = TestContext.Current.CancellationToken;
+        using var response = await client.PostAsJsonAsync("/api/user", new { UserName = "sample-user" }, ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>(ct);
+        problem.Should().NotBeNull();
+        problem.Errors["DuplicateUserName"].Should().Equal("That user name is taken.");
+        problem.Errors["identity"].Should().Equal("Choose a different user name.");
+        handler.VerifyAll();
     }
 
     [Theory]

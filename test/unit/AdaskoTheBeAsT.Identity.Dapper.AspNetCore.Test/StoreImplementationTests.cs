@@ -76,8 +76,37 @@ public sealed class StoreImplementationTests
             .ToArray();
 
         var results = await Task.WhenAll(tasks);
-        results.Count(r => r.Status == RefreshTokenRotationStatus.Rotated).Should().Be(1);
+        var winner = results.Should().ContainSingle(r => r.Status == RefreshTokenRotationStatus.Rotated).Which;
         results.Count(r => r.Status == RefreshTokenRotationStatus.Replayed).Should().Be(15);
+        var replacement = await store.FindByHashAsync(winner.ReplacementRecord!.TokenHash, ct);
+        replacement!.RevokedAtUtc.Should().Be(now);
+        replacement.RevocationReason.Should().Be("refresh_token_replay");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RefreshStoreRejectsRotationAtEitherExpiryBoundaryAsync(bool sessionExpiresFirst)
+    {
+        var time = new AdjustableTimeProvider();
+        var store = new InMemoryRefreshTokenStore(time);
+        var ct = TestContext.Current.CancellationToken;
+        var now = time.GetUtcNow();
+        var expiry = now.AddMinutes(1);
+        var issued = CreateRefreshRecord("parent", "session", "user", now);
+        issued = sessionExpiresFirst ? issued with { SessionExpiresAtUtc = expiry } : issued with { ExpiresAtUtc = expiry };
+        var child = CreateRefreshRecord("child", issued.SessionId, issued.UserId, expiry);
+        await store.StoreAsync(issued, ct);
+
+        (await store.RotateAsync(" ", child, expiry, ct)).ExistingRecord.Should().BeNull();
+        (await store.RotateAsync(issued.TokenHash, child, expiry, ct)).Status.Should().Be(RefreshTokenRotationStatus.NotFoundOrExpired);
+        (await store.FindByHashAsync(child.TokenHash, ct)).Should().BeNull();
+        (await store.FindByHashAsync(issued.TokenHash, ct)).Should().Be(issued);
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        (await store.PruneExpiredAsync(0, ct)).Should().Be(0);
+        (await store.PruneExpiredAsync(1, ct)).Should().Be(1);
+        (await store.FindByHashAsync(issued.TokenHash, ct)).Should().BeNull();
     }
 
     [Fact]
@@ -136,6 +165,41 @@ public sealed class StoreImplementationTests
         (await store.PruneExpiredAsync(batchSize: 1, ct)).Should().Be(1);
         (await store.PruneExpiredAsync(batchSize: 1, ct)).Should().Be(1);
         (await store.PruneExpiredAsync(batchSize: 1, ct)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task InMemoryMfaStoreRejectsStaleResendsAndExpiredChallengesAsync()
+    {
+        var time = new AdjustableTimeProvider();
+        var store = new InMemoryMfaChallengeStore(time);
+        var ct = TestContext.Current.CancellationToken;
+        var now = time.GetUtcNow();
+        var challenge = CreateEmailChallenge(now);
+        var hash = challenge.TokenHash;
+        var cooldown = challenge.ResendAvailableAtUtc!.Value;
+        var nextCooldown = cooldown.AddSeconds(30);
+        await store.StoreAsync(challenge, ct);
+
+        (await store.UpdateOtpStateAsync(hash, "Email", "new", "v1", 0, nextCooldown, cooldown, ct)).Should().BeFalse();
+        (await store.UpdateOtpStateAsync(hash, "Email", "new", "v1", 1, nextCooldown, now, ct)).Should().BeFalse();
+        (await store.UpdateOtpStateAsync(hash, "Email", "new", "v1", 2, nextCooldown, cooldown, ct)).Should().BeFalse();
+        (await store.FindAsync(hash, cooldown, ct)).Should().Be(challenge);
+        (await store.UpdateOtpStateAsync(hash, "Email", "new", "v1", 1, nextCooldown, cooldown, ct)).Should().BeTrue();
+        (await store.UpdateOtpStateAsync(hash, "Email", "stale", "v1", 1, nextCooldown, nextCooldown, ct)).Should().BeFalse();
+        (await store.FindAsync(hash, nextCooldown, ct))!.OtpCodeHash.Should().Be("new");
+
+        var expiry = challenge.ExpiresAtUtc;
+        await store.StoreAsync(challenge with { TokenHash = "expired-find" }, ct);
+        await store.StoreAsync(challenge with { TokenHash = "expired-consume" }, ct);
+        (await store.UpdateOtpStateAsync(hash, "Email", "late", "v1", 2, nextCooldown, expiry, ct)).Should().BeFalse();
+        (await store.IncrementAttemptAsync(hash, expiry, ct)).Status.Should().Be(MfaChallengeAttemptStatus.NotFoundOrExpired);
+        (await store.FindAsync("expired-find", expiry, ct)).Should().BeNull();
+        (await store.ConsumeAsync("expired-consume", expiry, ct)).Should().BeFalse();
+        (await store.FindAsync("expired-consume", now, ct)).Should().BeNull();
+
+        (await store.TryRecordUsedOtpAsync("guard", "v1", challenge.UserId, now, expiry, ct)).Should().BeTrue();
+        (await store.TryRecordUsedOtpAsync("guard", "v1", challenge.UserId, expiry, expiry.AddMinutes(1), ct)).Should().BeTrue();
+        (await store.TryRecordUsedOtpAsync("guard", "v1", challenge.UserId, expiry, expiry.AddMinutes(1), ct)).Should().BeFalse();
     }
 
     [Theory]
@@ -281,6 +345,57 @@ public sealed class StoreImplementationTests
             .Should().BeTrue();
         (await store.IsRevokedAsync(new TokenRevocationCheckContext(issuer, "other", "other", "uid-1", now.AddSeconds(1)), ct))
             .Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task InMemoryRevocationStoreNeverShortensCutoffOrExpiryAsync()
+    {
+        var time = new AdjustableTimeProvider();
+        var store = new InMemoryTokenRevocationStore(time);
+        var ct = TestContext.Current.CancellationToken;
+        var now = time.GetUtcNow();
+        var cutoff = now.AddSeconds(10);
+        var user = new TokenRevocationEntry("issuer", RevocationSubjectType.UserId, "user", now, now.AddMinutes(2), cutoff, "logout");
+        var check = new TokenRevocationCheckContext(user.Issuer, JwtId: null, SessionId: null, user.SubjectKey, cutoff);
+
+        await store.RevokeAsync(user, ct);
+        await store.RevokeAsync(user with { ExpiresAtUtc = now.AddMinutes(1), RevokedBeforeUtc = now }, ct);
+        await store.RevokeAsync(user with { ExpiresAtUtc = now.AddMinutes(3), RevokedBeforeUtc = null }, ct);
+        (await store.IsRevokedAsync(check with { IssuedAtUtc = cutoff.AddTicks(1) }, ct)).Should().BeFalse();
+        (await store.IsRevokedAsync(check with { Issuer = "other" }, ct)).Should().BeFalse();
+        (await store.IsRevokedAsync(check with { IssuedAtUtc = null }, ct)).Should().BeTrue();
+
+        time.Advance(TimeSpan.FromMinutes(2));
+        (await store.IsRevokedAsync(check, ct)).Should().BeTrue();
+        time.Advance(TimeSpan.FromMinutes(1));
+        (await store.IsRevokedAsync(check, ct)).Should().BeFalse();
+        (await store.PruneExpiredAsync(1, ct)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task InMemoryRevocationStoreEvictsOldestAndPrunesExpiredEntriesInBatchesAsync()
+    {
+        var time = new AdjustableTimeProvider();
+        var store = new InMemoryTokenRevocationStore(time, MSOptions.Create(new IdentityJwtOptions { InMemoryRevocationCapacity = 2 }));
+        var ct = TestContext.Current.CancellationToken;
+        var now = time.GetUtcNow();
+        var first = new TokenRevocationEntry("issuer", RevocationSubjectType.Jti, "first", now, now.AddMinutes(1), RevokedBeforeUtc: null, "logout");
+        var check = new TokenRevocationCheckContext(first.Issuer, first.SubjectKey, SessionId: null, UserId: null, now);
+
+        await store.RevokeAsync(first, ct);
+        await store.RevokeAsync(first with { SubjectKey = "second" }, ct);
+        await store.RevokeAsync(first with { SubjectKey = "already-expired", ExpiresAtUtc = now }, ct);
+        (await store.IsRevokedAsync(check, ct)).Should().BeTrue();
+        await store.RevokeAsync(first with { SubjectKey = "third" }, ct);
+        (await store.IsRevokedAsync(check, ct)).Should().BeFalse();
+        (await store.IsRevokedAsync(check with { JwtId = "second" }, ct)).Should().BeTrue();
+        (await store.IsRevokedAsync(check with { JwtId = "third" }, ct)).Should().BeTrue();
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        (await store.PruneExpiredAsync(0, ct)).Should().Be(0);
+        (await store.PruneExpiredAsync(1, ct)).Should().Be(1);
+        (await store.PruneExpiredAsync(1, ct)).Should().Be(1);
+        (await store.PruneExpiredAsync(1, ct)).Should().Be(0);
     }
 
     private static MfaChallengeRecord CreateEmailChallenge(DateTimeOffset now) =>

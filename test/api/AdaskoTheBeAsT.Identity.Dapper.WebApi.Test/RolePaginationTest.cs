@@ -18,17 +18,18 @@ public sealed class RolePaginationTest
     public async Task HandlerUsesAsyncDatabasePagingAndForwardsCancellationAsync()
     {
         var roles = new Mock<IPagedRoleStore<ApplicationRole>>(MockBehavior.Strict);
-        var mapper = new Mock<IWebApiMapper>(MockBehavior.Strict);
-        IList<ApplicationRole> entities = new List<ApplicationRole> { new() { Id = Guid.NewGuid(), Name = "role" } };
-        var models = new[] { new RoleModel { Name = "role" } };
+        IList<ApplicationRole> entities = new List<ApplicationRole>
+        {
+            new() { Id = Guid.NewGuid(), Name = "operator" },
+            new() { Id = Guid.NewGuid(), Name = "reader" },
+        };
         var cancellationToken = TestContext.Current.CancellationToken;
         roles.Setup(store => store.GetRolesPageAsync(12, 7, cancellationToken)).ReturnsAsync(entities);
-        mapper.Setup(instance => instance.MapToRoleModels(entities)).Returns(models);
-        var handler = new GetAllRolesRequestHandler(roles.Object, mapper.Object);
+        var handler = new GetAllRolesRequestHandler(roles.Object, new WebApiMapper());
 
-        (await handler.HandleAsync(new GetAllRolesRequest { Offset = 12, PageSize = 7 }, cancellationToken)).Should().BeSameAs(models);
+        var models = await handler.HandleAsync(new GetAllRolesRequest { Offset = 12, PageSize = 7 }, cancellationToken);
+        models.Select(model => model.Name).Should().Equal("operator", "reader");
         roles.VerifyAll();
-        mapper.VerifyAll();
     }
 
     [Fact]

@@ -78,9 +78,12 @@ public sealed class CryptographyAndOptionsTests
     [InlineData(JwtKeyAlgorithm.ES256)]
     [InlineData(JwtKeyAlgorithm.ES384)]
     [InlineData(JwtKeyAlgorithm.PS256)]
+    [InlineData(JwtKeyAlgorithm.PS384)]
     [InlineData(JwtKeyAlgorithm.RS256)]
     [InlineData(JwtKeyAlgorithm.HS256)]
-    public async Task AllFiveSupportedAlgorithmsSignAndValidateAccessTokensAsync(JwtKeyAlgorithm algorithm)
+    [InlineData(JwtKeyAlgorithm.HS384)]
+    [InlineData(JwtKeyAlgorithm.HS512)]
+    public async Task SupportedAlgorithmsSignAndValidateAccessTokensAsync(JwtKeyAlgorithm algorithm)
     {
         var descriptor = CreateKeyDescriptor("k-main", algorithm, canSign: true);
         var options = CreateValidIssuerOptions(descriptor);
@@ -98,6 +101,7 @@ public sealed class CryptographyAndOptionsTests
                 [new Claim("tenant", "alpha")]));
 
         var handler = new JsonWebTokenHandler { MapInboundClaims = false };
+        handler.ReadJsonWebToken(issued.AccessToken).Alg.Should().Be(algorithm.ToString());
         var result = await handler.ValidateTokenAsync(
             issued.AccessToken,
             BuildValidationParameters(validationOptions, validationProvider));
@@ -249,20 +253,25 @@ public sealed class CryptographyAndOptionsTests
             }
 
             case JwtKeyAlgorithm.PS256:
+            case JwtKeyAlgorithm.PS384:
             case JwtKeyAlgorithm.RS256:
             {
                 using var rsa = RSA.Create(2048);
                 return new JwtSigningKeyDescriptor { Kid = keyId, Algorithm = algorithm, Pem = rsa.ExportRSAPrivateKeyPem(), IsActiveSigningKey = canSign };
             }
 
-            default:
+            case JwtKeyAlgorithm.HS256:
+            case JwtKeyAlgorithm.HS384:
+            case JwtKeyAlgorithm.HS512:
                 return new JwtSigningKeyDescriptor
                 {
                     Kid = keyId,
-                    Algorithm = JwtKeyAlgorithm.HS256,
-                    SymmetricKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+                    Algorithm = algorithm,
+                    SymmetricKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64)),
                     IsActiveSigningKey = canSign,
                 };
+            default:
+                throw new ArgumentOutOfRangeException(nameof(algorithm));
         }
     }
 

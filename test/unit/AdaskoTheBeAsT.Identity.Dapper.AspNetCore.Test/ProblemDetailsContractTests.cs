@@ -3,16 +3,52 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Endpoints;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Models;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Test.Fakes;
 using AwesomeAssertions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
 using Xunit;
 
 namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Test;
 
 public sealed class ProblemDetailsContractTests
 {
+    [Fact]
+    public async Task JwtEndpointConventionsApplyToEveryEnabledRouteInOrderAsync()
+    {
+        const string prefix = "/custom-auth";
+        var marker = new object();
+        RouteEndpoint[] routes = [];
+        await using var harness = await JwtTestHostHarness.CreateAsync(configureApp: app =>
+        {
+            var group = app.MapGroup(prefix);
+            var jwt = group.MapIdentityJwtApi<TestUser>(options =>
+            {
+                options.EnableMfaEndpoints = false;
+                options.EnableRegistration = true;
+            });
+            jwt.Add(endpoint => endpoint.Metadata.Add(marker));
+            jwt.Finally(endpoint =>
+            {
+                endpoint.Metadata.Should().Contain(marker);
+                endpoint.Metadata.Add(new TagsAttribute("configured"));
+            });
+            routes = ((IEndpointRouteBuilder)app).DataSources
+                .SelectMany(source => source.Endpoints)
+                .OfType<RouteEndpoint>()
+                .Where(route => route.RoutePattern.RawText?.StartsWith(prefix + "/", StringComparison.Ordinal) == true)
+                .ToArray();
+        });
+
+        routes.Select(route => route.RoutePattern.RawText).Should().BeEquivalentTo(
+            prefix + "/login", prefix + "/refresh", prefix + "/revoke", prefix + "/register");
+        routes.Should().OnlyContain(route => route.Metadata.GetMetadata<TagsAttribute>()!.Tags.Contains("configured", StringComparer.Ordinal));
+    }
+
     [Fact]
     public async Task EndpointErrorsReturnStandardProblemDetailsAcrossStatusCodesAsync()
     {

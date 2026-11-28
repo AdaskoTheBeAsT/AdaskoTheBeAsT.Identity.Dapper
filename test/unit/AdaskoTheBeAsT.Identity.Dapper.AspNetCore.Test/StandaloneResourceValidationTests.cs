@@ -10,6 +10,7 @@ using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Revocation;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Test.Fakes;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Tokens;
 using AwesomeAssertions;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -23,8 +24,10 @@ namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Test;
 
 public sealed class StandaloneResourceValidationTests
 {
-    [Fact]
-    public async Task StandaloneResourceApiValidatesPublicKeyTokensAndMfaPolicyWithoutIdentityStoresAsync()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StandaloneResourceApiValidatesPublicKeyTokensAndMfaPolicyWithoutIdentityStoresAsync(bool useLegacyTokenValidator)
     {
         var ct = TestContext.Current.CancellationToken;
         using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -33,11 +36,15 @@ public sealed class StandaloneResourceValidationTests
         var time = new AdjustableTimeProvider();
 
         var (pwdToken, mfaToken) = MintTokens(privatePem, time);
-        await using var app = await StartStandaloneResourceApiAsync(publicPem, time, ct);
+        await using var app = await StartStandaloneResourceApiAsync(publicPem, time, useLegacyTokenValidator, ct);
         app.Services.GetService<UserManager<TestUser>>().Should().BeNull();
 
         using var client = app.GetTestClient();
+        time.Advance(TimeSpan.FromSeconds(-31));
+        (await SendStatusAsync(client, HttpMethod.Get, "/orders", pwdToken.AccessToken, ct)).Should().Be(HttpStatusCode.Unauthorized);
+        time.Advance(TimeSpan.FromSeconds(1));
         (await SendStatusAsync(client, HttpMethod.Get, "/orders", pwdToken.AccessToken, ct)).Should().Be(HttpStatusCode.OK);
+        time.Advance(TimeSpan.FromSeconds(30));
         (await SendStatusAsync(client, HttpMethod.Delete, "/orders/42", pwdToken.AccessToken, ct)).Should().Be(HttpStatusCode.Forbidden);
         (await SendStatusAsync(client, HttpMethod.Delete, "/orders/42", mfaToken.AccessToken, ct)).Should().Be(HttpStatusCode.NoContent);
 
@@ -45,8 +52,8 @@ public sealed class StandaloneResourceValidationTests
         await revocationStore.RevokeAsync(
             new TokenRevocationEntry(
                 "https://idp.example.test",
-                RevocationSubjectType.Jti,
-                mfaToken.JwtId,
+                useLegacyTokenValidator ? RevocationSubjectType.SessionId : RevocationSubjectType.Jti,
+                useLegacyTokenValidator ? "s-11" : mfaToken.JwtId,
                 time.GetUtcNow(),
                 mfaToken.ExpiresAtUtc.AddMinutes(1),
                 RevokedBeforeUtc: null,
@@ -85,6 +92,7 @@ public sealed class StandaloneResourceValidationTests
     private static async Task<WebApplication> StartStandaloneResourceApiAsync(
         string publicPem,
         TimeProvider time,
+        bool useLegacyTokenValidator,
         CancellationToken ct)
     {
         var builder = WebApplication.CreateBuilder();
@@ -103,6 +111,10 @@ public sealed class StandaloneResourceValidationTests
                     IsActiveSigningKey = false,
                 });
             });
+
+        builder.Services.Configure<JwtBearerOptions>(
+            JwtBearerDefaults.AuthenticationScheme,
+            options => options.UseSecurityTokenValidators = useLegacyTokenValidator);
 
         builder.Services.AddAuthorizationBuilder()
             .AddPolicy("StepUpMfa", p => p.RequireMfaAssurance());
