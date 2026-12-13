@@ -49,11 +49,11 @@ packages include their respective drivers, and the Oracle provider brings in
 ```bash
 # SQL Server
 dotnet add package AdaskoTheBeAsT.Identity.Dapper.SqlServer
-dotnet add package Microsoft.Data.SqlClient --version 7.1.1
+dotnet add package Microsoft.Data.SqlClient --version 8.0.0
 
 # PostgreSQL
 dotnet add package AdaskoTheBeAsT.Identity.Dapper.PostgreSql
-dotnet add package Npgsql --version 10.0.3
+dotnet add package Npgsql --version 11.0.0
 
 # MySQL with MySql.Data (includes the driver)
 dotnet add package AdaskoTheBeAsT.Identity.Dapper.MySql
@@ -67,7 +67,7 @@ dotnet add package Oracle.ManagedDataAccess.Core --version 23.26.401
 
 # SQLite
 dotnet add package AdaskoTheBeAsT.Identity.Dapper.Sqlite
-dotnet add package Microsoft.Data.Sqlite.Core --version 10.0.15 # For .NET 10; use 11.0.0 on .NET 11
+dotnet add package Microsoft.Data.Sqlite.Core --version 10.0.16 # For .NET 10; use 11.0.1 on .NET 11
 dotnet add package SQLitePCLRaw.bundle_e_sqlite3 --version 3.0.5
 ```
 

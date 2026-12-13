@@ -7,10 +7,18 @@
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)Common\*.cs" Link="Common\%(Filename)%(Extension)" />
     <Compile Include="$(MSBuildThisFileDirectory)..\..\src\AdaskoTheBeAsT.Identity.Dapper.Shared\RawStringLiteral.cs" Link="Common\RawStringLiteral.cs" />
-    <PackageReference Include="Dapper.SqlBuilder" Version="2.1.89" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.0.1" />
-    <PackageReference Include="Npgsql" Version="10.0.2" />
-    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.26.200" />
+    <PackageReference Include="Dapper.SqlBuilder" Version="2.1.100" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <PackageReference Include="Npgsql" Version="11.0.0" />
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.26.401" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
   </ItemGroup>
 
   <Target Name="RemoveTransitiveAnalyzerStoreReferenceFromCompilation" AfterTargets="ResolveProjectReferences">

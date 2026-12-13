@@ -11,8 +11,8 @@ $version = '5.2.0-quality-smoke'
 $frameworks = @('net10.0', 'net11.0')
 $targetFrameworks = $frameworks -join ';'
 $providers = @(
-    @{ Name = 'SqlServer'; Driver = 'Microsoft.Data.SqlClient'; DriverVersion = '7.1.1'; ConnectionType = 'Microsoft.Data.SqlClient.SqlConnection' }
-    @{ Name = 'PostgreSql'; Driver = 'Npgsql'; DriverVersion = '10.0.3'; ConnectionType = 'Npgsql.NpgsqlConnection' }
+    @{ Name = 'SqlServer'; Driver = 'Microsoft.Data.SqlClient'; DriverVersion = '8.0.0'; ConnectionType = 'Microsoft.Data.SqlClient.SqlConnection' }
+    @{ Name = 'PostgreSql'; Driver = 'Npgsql'; DriverVersion = '11.0.0'; ConnectionType = 'Npgsql.NpgsqlConnection' }
     @{ Name = 'MySql'; Driver = 'MySql.Data'; DriverVersion = '26.10.0'; ConnectionType = 'MySql.Data.MySqlClient.MySqlConnection' }
     @{ Name = 'MySqlConnector'; ConnectionType = 'MySqlConnector.MySqlConnection' }
     @{ Name = 'Oracle'; Driver = 'Oracle.ManagedDataAccess.Core'; DriverVersion = '23.26.401'; ConnectionType = 'Oracle.ManagedDataAccess.Client.OracleConnection' }
@@ -127,10 +127,10 @@ try {
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
   </ItemGroup>
   <ItemGroup Condition="'`$(TargetFramework)' == 'net10.0'">
-    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Condition="'`$(TargetFramework)' == 'net11.0'">
-    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="11.0.1" />
   </ItemGroup>
 </Project>
 "@ | Set-Content -LiteralPath (Join-Path $consumer 'Consumer.csproj')
@@ -239,14 +239,27 @@ public class ApplicationUserToken : IdentityUserToken<Guid> { }
         $driverReference = if ($provider.ContainsKey('Driver')) {
             "    <PackageReference Include=""$($provider.Driver)"" Version=""$($provider.DriverVersion)"" />"
         }
-        $pkcsReferences = if ($provider.Name -in 'SqlServer', 'Oracle') {
-            # Override the vulnerable versions pulled in by these smoke-test drivers.
+        $pkcsReferences = if ($provider.Name -eq 'SqlServer') {
+            # Override the vulnerable versions pulled in by this smoke-test driver.
             @'
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
+  </ItemGroup>
+'@
+        }
+        elseif ($provider.Name -eq 'Oracle') {
+            # Override the vulnerable versions pulled in by this smoke-test driver.
+            @'
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
   </ItemGroup>
 '@
         }
@@ -380,10 +393,10 @@ Console.WriteLine("Packaged $provider JWT stores and schema helper loaded.");
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
   </ItemGroup>
   <ItemGroup Condition="'`$(TargetFramework)' == 'net10.0'">
-    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Condition="'`$(TargetFramework)' == 'net11.0'">
-    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="11.0.1" />
   </ItemGroup>
 </Project>
 "@ | Set-Content -LiteralPath (Join-Path $jwtIssuerDir 'JwtIssuerConsumer.csproj')
