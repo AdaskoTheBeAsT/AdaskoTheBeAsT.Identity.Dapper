@@ -125,10 +125,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         return Task.FromResult(ConvertIdToString(user.Id) ?? string.Empty);
     }
@@ -145,10 +142,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         return Task.FromResult(user.UserName);
     }
@@ -167,10 +161,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         user.UserName = userName;
         return Task.CompletedTask;
@@ -188,10 +179,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         return Task.FromResult(user.NormalizedUserName);
     }
@@ -210,10 +198,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         user.NormalizedUserName = normalizedName;
         return Task.CompletedTask;
@@ -402,10 +387,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         user.PasswordHash = passwordHash;
         return Task.CompletedTask;
@@ -423,10 +405,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         return Task.FromResult(user.PasswordHash);
     }
@@ -619,10 +598,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         return Task.FromResult(user.EmailConfirmed);
     }
@@ -641,10 +617,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         user.EmailConfirmed = confirmed;
         return Task.CompletedTask;
@@ -664,10 +637,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         user.Email = email;
         return Task.CompletedTask;
@@ -685,10 +655,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         return Task.FromResult(user.Email);
     }
@@ -707,10 +674,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         return Task.FromResult(user.NormalizedEmail);
     }
@@ -729,10 +693,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         user.NormalizedEmail = normalizedEmail;
         return Task.CompletedTask;
@@ -773,10 +734,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         return Task.FromResult(user.LockoutEnd);
     }
@@ -795,10 +753,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         user.LockoutEnd = lockoutEnd;
         return Task.CompletedTask;
@@ -816,10 +771,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         user.AccessFailedCount++;
         await UpdateAsync(user, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
@@ -839,10 +791,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         user.AccessFailedCount = 0;
         return Task.CompletedTask;
@@ -860,10 +809,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         return Task.FromResult(user.AccessFailedCount);
     }
@@ -882,10 +828,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         return Task.FromResult(user.LockoutEnabled);
     }
@@ -904,10 +847,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         user.LockoutEnabled = enabled;
         return Task.CompletedTask;
@@ -927,10 +867,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         user.PhoneNumber = phoneNumber;
         return Task.CompletedTask;
@@ -948,10 +885,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         return Task.FromResult(user.PhoneNumber);
     }
@@ -971,10 +905,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         return Task.FromResult(user.PhoneNumberConfirmed);
     }
@@ -993,10 +924,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         user.PhoneNumberConfirmed = confirmed;
         return Task.CompletedTask;
@@ -1016,15 +944,9 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
-        if (stamp == null)
-        {
-            throw new ArgumentNullException(nameof(stamp));
-        }
+        ThrowHelper.ThrowIfNull(stamp);
 
         user.SecurityStamp = stamp;
         return Task.CompletedTask;
@@ -1042,10 +964,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         return Task.FromResult(user.SecurityStamp);
     }
@@ -1065,10 +984,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         user.TwoFactorEnabled = enabled;
         return Task.CompletedTask;
@@ -1090,10 +1006,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         return Task.FromResult(user.TwoFactorEnabled);
     }
@@ -1135,10 +1048,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         using var connection = ConnectionProvider.Provide();
         await SetTokenImplAsync(connection, user, loginProvider, name, value, cancellationToken)
@@ -1161,10 +1071,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         using var connection = ConnectionProvider.Provide();
         await RemoveTokenImplAsync(connection, user, loginProvider, name, cancellationToken)
@@ -1187,10 +1094,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         using var connection = ConnectionProvider.Provide();
         return await GetTokenImplAsync(connection, user, loginProvider, name, cancellationToken)
@@ -1237,10 +1141,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
 
         return CountCodesImplAsync(user, cancellationToken);
     }
@@ -1257,13 +1158,9 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
         IEnumerable<string> recoveryCodes,
         CancellationToken cancellationToken)
     {
-        if (recoveryCodes == null)
-        {
-            throw new ArgumentNullException(nameof(recoveryCodes));
-        }
+        ThrowHelper.ThrowIfNull(recoveryCodes);
 
-        var value = string.Join(
-            ";",
+        var value = IdentityStoreParameters.JoinRecoveryCodes(
             recoveryCodes.Where(c => !string.IsNullOrEmpty(c)).Distinct(StringComparer.OrdinalIgnoreCase));
         return SetTokenAsync(user, InternalLoginProvider, RecoveryCodeTokenName, value, cancellationToken);
     }
@@ -1281,20 +1178,12 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
         string code,
         CancellationToken cancellationToken)
     {
-        var code2 = code;
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (user == null)
-        {
-            throw new ArgumentNullException(nameof(user));
-        }
+        ThrowHelper.ThrowIfNull(user);
+        ThrowHelper.ThrowIfNull(code);
 
-        if (code2 == null)
-        {
-            throw new ArgumentNullException(nameof(code));
-        }
-
-        return RedeemCodeImplAsync(user, code2, cancellationToken);
+        return RedeemCodeImplAsync(user, code, cancellationToken);
     }
 
     protected virtual async Task<int> CountCodesImplAsync(
@@ -1334,8 +1223,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
             }
 
             var originalValue = token.Value;
-            token.Value = string.Join(
-                ";",
+            token.Value = IdentityStoreParameters.JoinRecoveryCodes(
                 source.Where(s => !string.Equals(s, code2, StringComparison.OrdinalIgnoreCase)));
             if (await TryUpdateTokenImplAsync(connection, token, originalValue, cancellationToken)
                     .ConfigureAwait(continueOnCapturedContext: false))
@@ -1499,10 +1387,7 @@ public class DapperUserOnlyStoreBase<TUser, TKey, TUserClaim, TUserLogin, TUserT
     /// </summary>
     protected void ThrowIfDisposed()
     {
-        if (_disposed)
-        {
-            throw new ObjectDisposedException(GetType().Name);
-        }
+        ThrowHelper.ThrowIfDisposed(_disposed, this);
     }
 
     protected virtual void Dispose(bool disposing)

@@ -210,10 +210,7 @@ public class DapperRoleStoreBase<TRole, TKey, TRoleClaim, TDbConnection>
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (role == null)
-        {
-            throw new ArgumentNullException(nameof(role));
-        }
+        ThrowHelper.ThrowIfNull(role);
 
         return Task.FromResult(ConvertIdToString(role.Id) ?? string.Empty);
     }
@@ -230,10 +227,7 @@ public class DapperRoleStoreBase<TRole, TKey, TRoleClaim, TDbConnection>
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (role == null)
-        {
-            throw new ArgumentNullException(nameof(role));
-        }
+        ThrowHelper.ThrowIfNull(role);
 
         return Task.FromResult(role.Name);
     }
@@ -252,10 +246,7 @@ public class DapperRoleStoreBase<TRole, TKey, TRoleClaim, TDbConnection>
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (role == null)
-        {
-            throw new ArgumentNullException(nameof(role));
-        }
+        ThrowHelper.ThrowIfNull(role);
 
         role.Name = roleName;
         return Task.CompletedTask;
@@ -328,10 +319,7 @@ public class DapperRoleStoreBase<TRole, TKey, TRoleClaim, TDbConnection>
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (role == null)
-        {
-            throw new ArgumentNullException(nameof(role));
-        }
+        ThrowHelper.ThrowIfNull(role);
 
         return Task.FromResult(role.NormalizedName);
     }
@@ -350,10 +338,7 @@ public class DapperRoleStoreBase<TRole, TKey, TRoleClaim, TDbConnection>
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        if (role == null)
-        {
-            throw new ArgumentNullException(nameof(role));
-        }
+        ThrowHelper.ThrowIfNull(role);
 
         role.NormalizedName = normalizedName;
         return Task.CompletedTask;
@@ -428,10 +413,7 @@ public class DapperRoleStoreBase<TRole, TKey, TRoleClaim, TDbConnection>
     /// </summary>
     protected void ThrowIfDisposed()
     {
-        if (_disposed)
-        {
-            throw new ObjectDisposedException(GetType().Name);
-        }
+        ThrowHelper.ThrowIfDisposed(_disposed, this);
     }
 
     /// <summary>

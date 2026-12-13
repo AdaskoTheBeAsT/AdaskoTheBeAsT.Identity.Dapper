@@ -8,10 +8,7 @@ public static class IdentityPaging
 
     internal static void Validate(int offset, int pageSize)
     {
-        if (offset < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(offset));
-        }
+        ThrowHelper.ThrowIfNegative(offset);
 
         if (pageSize < 1 || pageSize > MaxPageSize)
         {
