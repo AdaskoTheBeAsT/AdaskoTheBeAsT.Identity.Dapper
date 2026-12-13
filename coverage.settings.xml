@@ -14,7 +14,11 @@
             </Include>
             <Exclude>
                 <!-- exclude test assemblies -->
-                <ModulePath>(?i)(^|.*[\\/])[^\\/]*\.(test|tests|integrationtest|integrationtests)\.dll$</ModulePath>
+                <ModulePath>(?i)(^|.*[\\/])[^\\/]*\.(test|tests|integrationtest|integrationtests)\.(dll|exe)$</ModulePath>
+                <!-- exclude assemblies from db, samples, and agent-tools folders -->
+                <ModulePath>(?i)(^|.*[\\/])db[\\/].*</ModulePath>
+                <ModulePath>(?i)(^|.*[\\/])samples[\\/].*</ModulePath>
+                <ModulePath>(?i)(^|.*[\\/])agent-tools[\\/].*</ModulePath>
             </Exclude>
         </ModulePaths>
 
@@ -40,5 +44,14 @@
                 <Attribute>^System\.Diagnostics\.DebuggerNonUserCodeAttribute$</Attribute>
             </Exclude>
         </Attributes>
+
+        <Sources>
+            <Exclude>
+                <!-- exclude source files from db, samples, and agent-tools folders -->
+                <Source>(?i)(^|.*[\\/])db[\\/].*</Source>
+                <Source>(?i)(^|.*[\\/])samples[\\/].*</Source>
+                <Source>(?i)(^|.*[\\/])agent-tools[\\/].*</Source>
+            </Exclude>
+        </Sources>
     </CodeCoverage>
 </Configuration>
