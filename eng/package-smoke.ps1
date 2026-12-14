@@ -7,7 +7,7 @@ $repo = Split-Path $PSScriptRoot -Parent
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("identity-package-smoke-" + [guid]::NewGuid().ToString('N'))
 $feed = Join-Path $scratch 'feed'
 $consumer = Join-Path $scratch 'consumer'
-$version = '5.2.0-quality-smoke'
+$version = '6.0.0-quality-smoke'
 $frameworks = @('net10.0', 'net11.0')
 $targetFrameworks = $frameworks -join ';'
 $providers = @(
@@ -440,6 +440,7 @@ internal static class Program
                 SchemaName = "auth_smoke",
             });
         if (!ddl.Contains("[auth_smoke].[IdentityJwtRefreshTokens]", StringComparison.Ordinal) ||
+            !ddl.Contains("[auth_smoke].[IdentityJwtOpaqueAccessTokens]", StringComparison.Ordinal) ||
             !ddl.Contains("[auth_smoke].[AspNetClaimKinds]", StringComparison.Ordinal) ||
             !ddl.Contains("[auth_smoke].[AspNetClaims]", StringComparison.Ordinal))
         {
@@ -455,10 +456,10 @@ internal static class Program
                 o.Audiences.Add("smoke-api");
                 o.TokenHashKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
                 using var checkKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-                o.SigningKeys.Add(new JwtSigningKeyDescriptor
+                o.SigningKeys.Add(new EcdsaSigningKey
                 {
                     Kid = "check",
-                    Algorithm = JwtKeyAlgorithm.ES256,
+                    Algorithm = EcdsaSigningAlgorithm.ES256,
                     Pem = checkKey.ExportECPrivateKeyPem(),
                     IsActiveSigningKey = true,
                 });
@@ -529,10 +530,10 @@ internal static class Program
                 o.Issuer = "https://smoke-issuer.example";
                 o.Audiences.Add("smoke-api");
                 o.TokenHashKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
-                o.SigningKeys.Add(new JwtSigningKeyDescriptor
+                o.SigningKeys.Add(new EcdsaSigningKey
                 {
                     Kid = "smoke-es256-1",
-                    Algorithm = JwtKeyAlgorithm.ES256,
+                    Algorithm = EcdsaSigningAlgorithm.ES256,
                     Pem = privatePem,
                     IsActiveSigningKey = true,
                 });
@@ -794,10 +795,10 @@ internal static class Program
         {
             o.Issuer = "https://smoke-issuer.example";
             o.Audiences.Add("smoke-api");
-            o.SigningKeys.Add(new JwtSigningKeyDescriptor
+            o.SigningKeys.Add(new EcdsaSigningKey
             {
                 Kid = "smoke-es256-1",
-                Algorithm = JwtKeyAlgorithm.ES256,
+                Algorithm = EcdsaSigningAlgorithm.ES256,
                 Pem = publicPem,
                 IsActiveSigningKey = false,
             });

@@ -14,6 +14,7 @@ public static class SqlServerJwtSchemaHelper
         var refreshRaw = options.RefreshTokensTableName;
         var mfaRaw = options.MfaChallengesTableName;
         var revRaw = options.RevocationsTableName;
+        var opaqueRaw = options.OpaqueAccessTokensTableName;
         var claimKindsRaw = options.ClaimKindsTableName;
         var claimsRaw = options.ClaimsTableName;
 
@@ -21,6 +22,7 @@ public static class SqlServerJwtSchemaHelper
         var refreshTable = SqlIdentifierValidator.QuoteQualifiedTable(schemaRaw, refreshRaw);
         var mfaTable = SqlIdentifierValidator.QuoteQualifiedTable(schemaRaw, mfaRaw);
         var revTable = SqlIdentifierValidator.QuoteQualifiedTable(schemaRaw, revRaw);
+        var opaqueTable = SqlIdentifierValidator.QuoteQualifiedTable(schemaRaw, opaqueRaw);
         var claimKindsTable = SqlIdentifierValidator.QuoteQualifiedTable(schemaRaw, claimKindsRaw);
         var claimsTable = SqlIdentifierValidator.QuoteQualifiedTable(schemaRaw, claimsRaw);
 
@@ -30,6 +32,7 @@ public static class SqlServerJwtSchemaHelper
             BuildRefreshTokensTableSql(schemaRaw, refreshRaw, refreshTable),
             BuildMfaChallengesTableSql(schemaRaw, mfaRaw, mfaTable),
             BuildRevocationsTableSql(schemaRaw, revRaw, revTable),
+            BuildOpaqueAccessTokensTableSql(schemaRaw, opaqueRaw, opaqueTable),
             BuildClaimKindsTableSql(schemaRaw, claimKindsRaw, claimKindsTable),
             BuildClaimsTableSql(schemaRaw, claimsRaw, claimsTable, claimKindsRaw, claimKindsTable));
     }
@@ -51,8 +54,8 @@ public static class SqlServerJwtSchemaHelper
         BEGIN
             CREATE TABLE {qualifiedTable} (
                 [Id]                    UNIQUEIDENTIFIER   NOT NULL CONSTRAINT [PK_{tableRaw}] PRIMARY KEY NONCLUSTERED,
-                [TokenHash]             CHAR(64)           NOT NULL,
-                [HashKeyId]             NVARCHAR(64)       NOT NULL,
+                [TokenHash]             VARCHAR(128)       NOT NULL,
+                [HashKeyId]             NVARCHAR(128)      NOT NULL,
                 [SessionId]             NVARCHAR(64)       NOT NULL,
                 [UserId]                NVARCHAR(450)      NOT NULL,
                 [SecurityStamp]         NVARCHAR(256)      NULL,
@@ -61,7 +64,7 @@ public static class SqlServerJwtSchemaHelper
                 [ExpiresAtUtc]          DATETIMEOFFSET(7)  NOT NULL,
                 [SessionExpiresAtUtc]   DATETIMEOFFSET(7)  NOT NULL,
                 [ConsumedAtUtc]         DATETIMEOFFSET(7)  NULL,
-                [ReplacedByTokenHash]   CHAR(64)           NULL,
+                [ReplacedByTokenHash]   VARCHAR(128)       NULL,
                 [RevokedAtUtc]          DATETIMEOFFSET(7)  NULL,
                 [RevocationReason]      NVARCHAR(128)      NULL
             );
@@ -81,14 +84,14 @@ public static class SqlServerJwtSchemaHelper
         BEGIN
             CREATE TABLE {qualifiedTable} (
                 [ChallengeId]          UNIQUEIDENTIFIER   NOT NULL CONSTRAINT [PK_{tableRaw}] PRIMARY KEY NONCLUSTERED,
-                [TokenHash]            CHAR(64)           NOT NULL,
-                [HashKeyId]            NVARCHAR(64)       NOT NULL,
+                [TokenHash]            VARCHAR(128)       NOT NULL,
+                [HashKeyId]            NVARCHAR(128)      NOT NULL,
                 [Purpose]              TINYINT            NOT NULL,
                 [UserId]               NVARCHAR(450)      NOT NULL,
                 [SecurityStamp]        NVARCHAR(256)      NULL,
                 [AllowedMethods]       NVARCHAR(128)      NOT NULL,
                 [SelectedMethod]       NVARCHAR(32)       NULL,
-                [OtpCodeHash]          CHAR(64)           NULL,
+                [OtpCodeHash]          VARCHAR(128)       NULL,
                 [AttemptCount]         INT                NOT NULL,
                 [MaxAttempts]          INT                NOT NULL,
                 [ResendCount]          INT                NOT NULL,
@@ -119,6 +122,37 @@ public static class SqlServerJwtSchemaHelper
                 [Reason]           NVARCHAR(128)        NULL
             );
             CREATE UNIQUE NONCLUSTERED INDEX [IX_{tableRaw}_Lookup] ON {qualifiedTable} ([Issuer] ASC, [ScopeType] ASC, [SubjectKey] ASC) INCLUDE ([ExpiresAtUtc], [RevokedBeforeUtc]);
+            CREATE NONCLUSTERED INDEX [IX_{tableRaw}_ExpiresAtUtc] ON {qualifiedTable} ([ExpiresAtUtc] ASC);
+        END;
+        """;
+
+    private static string BuildOpaqueAccessTokensTableSql(
+        string schemaRaw,
+        string tableRaw,
+        string qualifiedTable) =>
+        $"""
+        IF OBJECT_ID(N'[{schemaRaw}].[{tableRaw}]', N'U') IS NULL
+        BEGIN
+            CREATE TABLE {qualifiedTable} (
+                [Id]                    UNIQUEIDENTIFIER   NOT NULL CONSTRAINT [PK_{tableRaw}] PRIMARY KEY NONCLUSTERED,
+                [TokenHash]             VARCHAR(128)       NOT NULL,
+                [HashKeyId]             NVARCHAR(128)      NOT NULL,
+                [JwtId]                 NVARCHAR(64)       NOT NULL,
+                [SessionId]             NVARCHAR(64)       NOT NULL,
+                [UserId]                NVARCHAR(450)      NOT NULL,
+                [Issuer]                NVARCHAR(256)      NOT NULL,
+                [AudiencesJson]         NVARCHAR(MAX)      NOT NULL,
+                [AuthenticationMethods] NVARCHAR(128)      NOT NULL,
+                [ClaimsJson]            NVARCHAR(MAX)      NOT NULL,
+                [IssuedAtUtc]           DATETIMEOFFSET(7)  NOT NULL,
+                [ExpiresAtUtc]          DATETIMEOFFSET(7)  NOT NULL,
+                [RevokedAtUtc]          DATETIMEOFFSET(7)  NULL,
+                [RevocationReason]      NVARCHAR(128)      NULL
+            );
+            CREATE UNIQUE CLUSTERED INDEX [IX_{tableRaw}_TokenHash] ON {qualifiedTable} ([TokenHash] ASC);
+            CREATE NONCLUSTERED INDEX [IX_{tableRaw}_JwtId] ON {qualifiedTable} ([JwtId] ASC);
+            CREATE NONCLUSTERED INDEX [IX_{tableRaw}_SessionId] ON {qualifiedTable} ([SessionId] ASC);
+            CREATE NONCLUSTERED INDEX [IX_{tableRaw}_UserId] ON {qualifiedTable} ([UserId] ASC);
             CREATE NONCLUSTERED INDEX [IX_{tableRaw}_ExpiresAtUtc] ON {qualifiedTable} ([ExpiresAtUtc] ASC);
         END;
         """;

@@ -6,7 +6,8 @@ Choose a path depending on what you're building. Generated Identity stores and J
 | --- | --- |
 | Use Dapper for ASP.NET Core Identity users, roles, and claims | [Identity quick start](../README.md#-quick-start) |
 | Try authentication and MFA without setting up a database server | [Run the Angular or React sample](../samples/JwtSpa/README.md) |
-| Issue JWTs, rotate refresh tokens, or validate in a separate API | [JWT issuance, sessions, and resource APIs](jwt-and-sessions.md) |
+| Issue JWTs (ML-DSA / ECDSA / RSA / HMAC), opaque access tokens, or validate in a separate API | [JWT issuance, sessions, and resource APIs](jwt-and-sessions.md) |
+| Understand why Composite ML-DSA and SLH-DSA are deferred in 6.0.0 | [ADR 0001: Defer Composite ML-DSA and SLH-DSA](adr/0001-defer-composite-mldsa-and-slh-dsa.md) |
 | Add an authenticator, recovery codes, email/SMS, or step-up authorization | [MFA guide](mfa.md) |
 | Look up a route or JSON payload | [HTTP endpoint reference](auth-api.md) |
 | Persist sessions and revoked tokens in a database | [JWT persistence and providers](jwt-persistence.md) |

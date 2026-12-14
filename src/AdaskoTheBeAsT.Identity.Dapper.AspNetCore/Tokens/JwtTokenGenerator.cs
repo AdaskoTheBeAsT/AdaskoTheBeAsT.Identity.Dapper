@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Security.Claims;
 using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Claims;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Cryptography;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Options;
@@ -14,7 +16,7 @@ namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Tokens;
 
 public sealed class JwtTokenGenerator : IJwtTokenGenerator
 {
-    private static readonly HashSet<string> ReservedClaimTypes = new(StringComparer.OrdinalIgnoreCase)
+    internal static readonly HashSet<string> ReservedClaimTypes = new(StringComparer.OrdinalIgnoreCase)
     {
         IdentityJwtClaimTypes.Issuer,
         IdentityJwtClaimTypes.Audience,
@@ -43,6 +45,14 @@ public sealed class JwtTokenGenerator : IJwtTokenGenerator
         _options = options.Value;
         _signingCredentialsProvider = signingCredentialsProvider;
         _timeProvider = timeProvider;
+    }
+
+    public Task<IssuedAccessToken> GenerateAccessTokenAsync(
+        JwtTokenDescriptorContext context,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(GenerateAccessToken(context));
     }
 
     public IssuedAccessToken GenerateAccessToken(JwtTokenDescriptorContext context)

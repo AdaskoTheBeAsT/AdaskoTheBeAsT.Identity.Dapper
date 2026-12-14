@@ -80,10 +80,10 @@ public sealed class ClaimsAndGenericUserTests
                 o.Issuer = "https://auth.example.test";
                 o.Audiences.Add("https://api.example.test");
                 o.TokenHashKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
-                o.SigningKeys.Add(new JwtSigningKeyDescriptor
+                o.SigningKeys.Add(new HmacSigningKey
                 {
                     Kid = "hs1",
-                    Algorithm = JwtKeyAlgorithm.HS256,
+                    Algorithm = HmacSigningAlgorithm.HS256,
                     SymmetricKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
                     IsActiveSigningKey = true,
                 });
@@ -111,10 +111,10 @@ public sealed class ClaimsAndGenericUserTests
             TokenHashKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
         };
         options.Audiences.Add("https://real-audience.test");
-        options.SigningKeys.Add(new JwtSigningKeyDescriptor
+        options.SigningKeys.Add(new EcdsaSigningKey
         {
             Kid = "ec-1",
-            Algorithm = JwtKeyAlgorithm.ES256,
+            Algorithm = EcdsaSigningAlgorithm.ES256,
             Pem = ecdsa.ExportECPrivateKeyPem(),
             IsActiveSigningKey = true,
         });
@@ -168,10 +168,10 @@ public sealed class ClaimsAndGenericUserTests
             o.Audiences.Add("https://api.example.test");
             o.TokenHashKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
             using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-            o.SigningKeys.Add(new JwtSigningKeyDescriptor
+            o.SigningKeys.Add(new EcdsaSigningKey
             {
                 Kid = "ec-1",
-                Algorithm = JwtKeyAlgorithm.ES256,
+                Algorithm = EcdsaSigningAlgorithm.ES256,
                 Pem = ecdsa.ExportECPrivateKeyPem(),
                 IsActiveSigningKey = true,
             });

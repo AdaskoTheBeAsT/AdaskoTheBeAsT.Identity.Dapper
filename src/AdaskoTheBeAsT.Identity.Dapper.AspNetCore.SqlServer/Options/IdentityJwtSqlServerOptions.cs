@@ -19,6 +19,8 @@ public sealed class IdentityJwtSqlServerOptions
 
     public string RevocationsTableName { get; set; } = "IdentityJwtRevocations";
 
+    public string OpaqueAccessTokensTableName { get; set; } = "IdentityJwtOpaqueAccessTokens";
+
     public string ClaimKindsTableName { get; set; } = "AspNetClaimKinds";
 
     public string ClaimsTableName { get; set; } = "AspNetClaims";

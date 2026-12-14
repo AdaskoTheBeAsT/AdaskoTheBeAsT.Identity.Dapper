@@ -7,6 +7,7 @@ using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Claims;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Cryptography;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Models;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Options;
+using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Tokens;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,22 +23,39 @@ public sealed class JwtBearerValidationPostConfigureOptions : IPostConfigureOpti
 {
     private const string InvalidTokenError = "invalid_token";
 
+    private const string RevokedTokenDetail = "The access token or session has been revoked.";
+
     private const string ChallengeDetailItemKey = "AdaskoTheBeAsT.Identity.Dapper.AspNetCore.ChallengeDetail";
 
     private readonly IOptions<IdentityJwtValidationOptions> _validationOptions;
     private readonly IJwtValidationKeysProvider _keysProvider;
+    private readonly ITokenSecretHasher? _secretHasher;
+    private readonly IOpaqueAccessTokenStore? _opaqueStore;
     private readonly TimeProvider _timeProvider;
 
+    [ActivatorUtilitiesConstructor]
     public JwtBearerValidationPostConfigureOptions(
         IOptions<IdentityJwtValidationOptions> validationOptions,
         IJwtValidationKeysProvider keysProvider,
+        ITokenSecretHasher? secretHasher = null,
+        IOpaqueAccessTokenStore? opaqueStore = null,
         TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(validationOptions);
         ArgumentNullException.ThrowIfNull(keysProvider);
         _validationOptions = validationOptions;
         _keysProvider = keysProvider;
+        _secretHasher = secretHasher;
+        _opaqueStore = opaqueStore;
         _timeProvider = timeProvider ?? TimeProvider.System;
+    }
+
+    public JwtBearerValidationPostConfigureOptions(
+        IOptions<IdentityJwtValidationOptions> validationOptions,
+        IJwtValidationKeysProvider keysProvider,
+        TimeProvider? timeProvider)
+        : this(validationOptions, keysProvider, secretHasher: null, opaqueStore: null, timeProvider)
+    {
     }
 
     public void PostConfigure(
@@ -53,26 +71,40 @@ public sealed class JwtBearerValidationPostConfigureOptions : IPostConfigureOpti
 
         options.TimeProvider ??= _timeProvider;
         options.MapInboundClaims = cfg.MapInboundClaims;
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidIssuer = cfg.Issuer,
-            ValidateAudience = true,
-            ValidAudiences = cfg.Audiences.ToArray(),
-            ValidateLifetime = true,
-            RequireExpirationTime = true,
-            RequireSignedTokens = true,
-            ValidateIssuerSigningKey = true,
-            IssuerSigningKeys = _keysProvider.GetValidationKeys(),
-            ValidAlgorithms = _keysProvider.GetValidAlgorithms(),
-            ClockSkew = cfg.ClockSkew,
-            LifetimeValidator = ValidateLifetimeWithTimeProvider,
-        };
+
+        var effectiveMode = IdentityJwtValidationOptionsValidator.ResolveEffectiveValidationMode(cfg);
+        ConfigureTokenHandlersAndParameters(options, cfg, effectiveMode);
 
         options.Events ??= new JwtBearerEvents();
         ChainTokenValidated(options.Events, cfg);
         ChainChallenge(options.Events, options.Challenge);
         ChainForbidden(options.Events);
+    }
+
+    private static string? ExtractAlgorithm(
+        string? rawToken,
+        SecurityToken? securityToken)
+    {
+        if (securityToken is JsonWebToken jsonWebToken)
+        {
+            return jsonWebToken.Alg;
+        }
+
+        if (securityToken is JwtSecurityToken legacyJwt)
+        {
+            return legacyJwt.Header.Alg;
+        }
+
+        if (!string.IsNullOrWhiteSpace(rawToken))
+        {
+            var handler = new JsonWebTokenHandler();
+            if (handler.CanReadToken(rawToken))
+            {
+                return handler.ReadJsonWebToken(rawToken).Alg;
+            }
+        }
+
+        return null;
     }
 
     private static void ChainTokenValidated(
@@ -227,6 +259,12 @@ public sealed class JwtBearerValidationPostConfigureOptions : IPostConfigureOpti
             return (InvalidTokenError, "The access token has expired.");
         }
 
+        if (context.AuthenticateFailure is SecurityTokenValidationException validationEx &&
+            string.Equals(validationEx.Message, RevokedTokenDetail, StringComparison.Ordinal))
+        {
+            return (InvalidTokenError, RevokedTokenDetail);
+        }
+
         if (context.AuthenticateFailure != null || !string.IsNullOrWhiteSpace(context.Error))
         {
             var code = !string.IsNullOrWhiteSpace(context.Error) ? context.Error : InvalidTokenError;
@@ -252,8 +290,8 @@ public sealed class JwtBearerValidationPostConfigureOptions : IPostConfigureOpti
             var revoked = await store.IsRevokedAsync(checkContext, context.HttpContext.RequestAborted).ConfigureAwait(false);
             if (revoked)
             {
-                context.HttpContext.Items[ChallengeDetailItemKey] = "The access token or session has been revoked.";
-                context.Fail("The access token or session has been revoked.");
+                context.HttpContext.Items[ChallengeDetailItemKey] = RevokedTokenDetail;
+                context.Fail(RevokedTokenDetail);
             }
         }
         catch (OperationCanceledException)
@@ -282,6 +320,17 @@ public sealed class JwtBearerValidationPostConfigureOptions : IPostConfigureOpti
         SecurityToken securityToken,
         string fallbackIssuer)
     {
+        if (securityToken is OpaqueSecurityToken opaqueToken)
+        {
+            var issuer = string.IsNullOrWhiteSpace(opaqueToken.Issuer) ? fallbackIssuer : opaqueToken.Issuer;
+            return new TokenRevocationCheckContext(
+                issuer,
+                opaqueToken.Id,
+                opaqueToken.SessionId,
+                opaqueToken.Subject,
+                opaqueToken.IssuedAtUtc);
+        }
+
         if (securityToken is JsonWebToken jsonWebToken)
         {
             var issuer = string.IsNullOrWhiteSpace(jsonWebToken.Issuer) ? fallbackIssuer : jsonWebToken.Issuer;
@@ -322,6 +371,65 @@ public sealed class JwtBearerValidationPostConfigureOptions : IPostConfigureOpti
                 "Token revocation store check failed under mode {FailureMode}.",
                 failureMode);
         }
+    }
+
+    private void ConfigureTokenHandlersAndParameters(
+        JwtBearerOptions options,
+        IdentityJwtValidationOptions cfg,
+        AccessTokenValidationMode effectiveMode)
+    {
+        var parameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = cfg.Issuer,
+            ValidateAudience = true,
+            ValidAudiences = cfg.Audiences.ToArray(),
+            ValidateLifetime = true,
+            RequireExpirationTime = true,
+            ClockSkew = cfg.ClockSkew,
+            LifetimeValidator = ValidateLifetimeWithTimeProvider,
+        };
+
+        if (effectiveMode == AccessTokenValidationMode.OpaqueOnly)
+        {
+            parameters.RequireSignedTokens = false;
+            parameters.ValidateIssuerSigningKey = false;
+            options.TokenHandlers.Clear();
+            options.TokenHandlers.Add(CreateOpaqueTokenHandler());
+        }
+        else
+        {
+            parameters.RequireSignedTokens = true;
+            parameters.ValidateIssuerSigningKey = true;
+            parameters.ValidAlgorithms = _keysProvider.GetValidAlgorithms();
+            parameters.TryAllIssuerSigningKeys = false;
+
+            // Resolve signing keys solely through IssuerSigningKeyResolver (without populating
+            // IssuerSigningKeys) so IdentityModel never falls back to trying mismatched (kid, alg) keys.
+            parameters.IssuerSigningKeyResolver = (rawToken, securityToken, kid, _) =>
+                _keysProvider.ResolveValidationKeys(kid, ExtractAlgorithm(rawToken, securityToken));
+
+            if (effectiveMode == AccessTokenValidationMode.JwtOrOpaque)
+            {
+                var existingJwtHandler = options.TokenHandlers.OfType<JsonWebTokenHandler>().FirstOrDefault()
+                    ?? new JsonWebTokenHandler();
+                options.TokenHandlers.Clear();
+                options.TokenHandlers.Add(new HybridAccessTokenHandler(existingJwtHandler, CreateOpaqueTokenHandler()));
+            }
+        }
+
+        options.TokenValidationParameters = parameters;
+    }
+
+    private OpaqueAccessTokenHandler CreateOpaqueTokenHandler()
+    {
+        if (_secretHasher == null || _opaqueStore == null)
+        {
+            throw new InvalidOperationException(
+                "Opaque access token validation requires ITokenSecretHasher and IOpaqueAccessTokenStore to be registered.");
+        }
+
+        return new OpaqueAccessTokenHandler(_validationOptions, _secretHasher, _opaqueStore, _timeProvider);
     }
 
     private bool ValidateLifetimeWithTimeProvider(

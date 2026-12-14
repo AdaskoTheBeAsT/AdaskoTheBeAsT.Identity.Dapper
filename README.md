@@ -9,7 +9,7 @@
 >
 > If you like ASP.NET Core Identity but do not want EF Core in the store layer, this repository gives you source-generated Dapper stores and SQL for SQL Server, PostgreSQL, MySQL, Oracle, and SQLite, plus optional ASP.NET Core JWT + MFA packages for single-service and distributed microservice APIs.
 
-**Start here:** [Use the Identity stores](#-quick-start) · [Add JWT and MFA](#jwt-authentication-mfa-and-authorization) · [Store profiles and folders](#user-profiles-and-private-folders) · [Upgrade to 5.2.0](MIGRATION.md#migrating-from-5x-to-520)
+**Start here:** [Use the Identity stores](#-quick-start) · [Add JWT and MFA](#jwt-authentication-mfa-and-authorization) · [Store profiles and folders](#user-profiles-and-private-folders) · [Upgrade to 6.0.0](MIGRATION.md#migrating-from-5x-to-600)
 
 ## ✨ Why developers like it
 
@@ -19,7 +19,7 @@
 - 🏗️ Supports custom Identity properties and custom column names
 - 🗄️ Covers SQL Server, PostgreSQL, MySQL, Oracle, and SQLite
 - 🎛️ Lets you skip normalized columns when you do not need them
-- 🔐 Reusable ASP.NET Core Minimal API JWT issuance, TOTP/Email/SMS/Recovery-Code MFA, session-family refresh rotation, and `jti`/`sid`/`sub` revocation (`net10.0` & `net11.0`)
+- 🔐 Reusable ASP.NET Core Minimal API JWT & opaque access token issuance, post-quantum ML-DSA (FIPS 204 / RFC 9964) signing with per-`kid` algorithm binding, opt-in JWKS, configurable HMAC-SHA2/SHA3 secret hashing, TOTP/Email/SMS/Recovery-Code MFA, session-family refresh rotation, and `jti`/`sid`/`sub` revocation (`net10.0` & `net11.0`)
 - 🧪 Backed by provider-specific unit, TestHost, and database integration tests
 
 ## 🗄️ Supported providers
@@ -223,11 +223,13 @@ Install `AdaskoTheBeAsT.Identity.Dapper.AspNetCore` (.NET 10 or .NET 11) to add 
 | Feature | What you get | Guide |
 | --- | --- | --- |
 | JWT sign-in and sessions | Minimal API endpoints, rotating single-use refresh tokens, and logout for a token, session, or user | [JWT and sessions](docs/jwt-and-sessions.md) |
+| Post-quantum ML-DSA & JWKS | `ML-DSA-44` / `65` / `87` (FIPS 204 / RFC 9964), polymorphic `JwtSigningKey` rotation with per-`kid` algorithm binding, custom providers, and opt-in JWKS | [ML-DSA & JWKS](docs/jwt-and-sessions.md#post-quantum-ml-dsa-signing-fips-204--rfc-9964) · [ADR 0001](docs/adr/0001-defer-composite-mldsa-and-slh-dsa.md) |
+| Opaque tokens & secret hashing | Store-backed opaque (reference) bearer access tokens (`Jwt`, `Opaque`, `JwtOrOpaque`), configurable HMAC-SHA2/SHA3 token hashing, and configurable opaque entropy | [Opaque access tokens](docs/jwt-and-sessions.md#opaque-reference-access-tokens) |
 | Multi-factor authentication | Authenticator TOTP, optional QR SVGs, email/SMS OTP, recovery codes, and one-time setup links | [MFA](docs/mfa.md) |
 | Step-up authorization | Require a validated token with MFA assurance for sensitive endpoints | [MFA policies](docs/mfa.md#require-mfa-for-a-sensitive-api-operation) |
 | Resource APIs | Validate issuer tokens using public keys and a shared revocation store | [Resource API setup](docs/jwt-and-sessions.md#validate-in-a-separate-resource-api) |
 | Claim catalogs | Keep frontend hints in tokens and add API permissions and data scopes on the server | [Claim catalogs](docs/claim-catalog.md) |
-| JWT persistence | Shared database state for SQL Server, PostgreSQL, SQLite, Oracle, and both MySQL drivers | [Packages, schemas, and registration](docs/jwt-persistence.md) |
+| JWT persistence | Shared database state (refresh, MFA, revocation, and opaque access tokens) for SQL Server, PostgreSQL, SQLite, Oracle, and both MySQL drivers | [Packages, schemas, and registration](docs/jwt-persistence.md) |
 
 For payloads and error responses, see the [HTTP endpoint reference](docs/auth-api.md). For browser token storage, refresh races, and redirects, see [browser integration](docs/browser-integration.md).
 
@@ -252,9 +254,9 @@ The [sample walkthrough](samples/JwtSpa/README.md) starts a real ASP.NET Core is
 - [`samples/OracleConsoleApp/PrepareOracleDb.txt`](https://github.com/AdaskoTheBeAsT/AdaskoTheBeAsT.Identity.Dapper/blob/main/samples/OracleConsoleApp/PrepareOracleDb.txt) — Oracle prep notes
 - [`db/`](https://github.com/AdaskoTheBeAsT/AdaskoTheBeAsT.Identity.Dapper/tree/main/db) — provider schema scripts and SQL Server schema projects
 
-## Upgrading to 5.2.0
+## Upgrading to 6.0.0
 
-Upgrade the core runtime and provider package together and rebuild to regenerate the stores. Existing Identity tables do not need a schema migration for 5.2.0 unless you opt into additional persistence. Review the [5.2.0 migration steps](MIGRATION.md#migrating-from-5x-to-520) for compiler, Oracle, and example API changes, or start with the [4.x migration](MIGRATION.md#migrating-from-4x-to-500) if you are upgrading from 4.x. See the [changelog](CHANGELOG.md) for release details.
+Upgrade the core runtime, provider packages, and ASP.NET Core JWT packages together and rebuild to regenerate the stores. Existing Identity tables do not need a schema migration for 6.0.0. Applications using `AdaskoTheBeAsT.Identity.Dapper.AspNetCore` have breaking changes: migrate `JwtSigningKeyDescriptor` / `JwtKeyAlgorithm` to the polymorphic `JwtSigningKey` hierarchy (`MlDsaSigningKey`, `EcdsaSigningKey`, `RsaSigningKey`, `HmacSigningKey`, `CustomSigningKey`), and apply the JWT persistence schema updates (widened hash columns on SQL Server and the `IdentityJwtOpaqueAccessTokens` table if using opaque access tokens). Review the [6.0.0 migration guide](MIGRATION.md#migrating-from-5x-to-600), the [5.2.0 migration steps](MIGRATION.md#migrating-from-5x-to-520), or the [4.x migration](MIGRATION.md#migrating-from-4x-to-500). See the [changelog](CHANGELOG.md) for full release details.
 
 ### Example API notes and limitations
 

@@ -160,10 +160,10 @@ public sealed class SqlServerRevocationAndCleanupIntegrationTests(SqlServerJwtFi
                     jwt.Issuer = "https://sql-web.example.test";
                     jwt.Audiences.Add("https://sql-web-api.example.test");
                     jwt.TokenHashKey = Convert.ToBase64String(new byte[32]);
-                    jwt.SigningKeys.Add(new JwtSigningKeyDescriptor
+                    jwt.SigningKeys.Add(new HmacSigningKey
                     {
                         Kid = "web-hs256",
-                        Algorithm = JwtKeyAlgorithm.HS256,
+                        Algorithm = HmacSigningAlgorithm.HS256,
                         SymmetricKey = Convert.ToBase64String(new byte[32]),
                         IsActiveSigningKey = true,
                     });

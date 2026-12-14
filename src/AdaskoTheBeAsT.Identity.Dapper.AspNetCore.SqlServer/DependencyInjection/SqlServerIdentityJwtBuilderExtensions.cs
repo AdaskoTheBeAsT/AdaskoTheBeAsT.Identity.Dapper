@@ -8,6 +8,7 @@ using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.Hosting;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.Internal;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.Options;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.Stores;
+using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Tokens;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -29,6 +30,7 @@ public static class SqlServerIdentityJwtBuilderExtensions
         builder.Services.Replace(ServiceDescriptor.Singleton<IRefreshTokenStore, SqlServerRefreshTokenStore>());
         builder.Services.Replace(ServiceDescriptor.Singleton<IMfaChallengeStore, SqlServerMfaChallengeStore>());
         builder.Services.Replace(ServiceDescriptor.Singleton<ITokenRevocationStore, SqlServerTokenRevocationStore>());
+        builder.Services.Replace(ServiceDescriptor.Singleton<IOpaqueAccessTokenStore, SqlServerOpaqueAccessTokenStore>());
         builder.Services.Replace(ServiceDescriptor.Singleton<IJwtClaimCatalogStore, SqlServerJwtClaimCatalogStore>());
 
         return builder;
@@ -43,7 +45,21 @@ public static class SqlServerIdentityJwtBuilderExtensions
 
         RegisterCommonSqlServerServices(builder.Services, configureOptions);
         builder.Services.Replace(ServiceDescriptor.Singleton<ITokenRevocationStore, SqlServerTokenRevocationStore>());
+        builder.Services.Replace(ServiceDescriptor.Singleton<IOpaqueAccessTokenStore, SqlServerOpaqueAccessTokenStore>());
         builder.Services.Replace(ServiceDescriptor.Singleton<IJwtClaimCatalogStore, SqlServerJwtClaimCatalogStore>());
+
+        return builder;
+    }
+
+    public static IIdentityJwtValidationBuilder AddSqlServerOpaqueAccessTokenStore(
+        this IIdentityJwtValidationBuilder builder,
+        Action<IdentityJwtSqlServerOptions> configureOptions)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(configureOptions);
+
+        RegisterCommonSqlServerServices(builder.Services, configureOptions);
+        builder.Services.Replace(ServiceDescriptor.Singleton<IOpaqueAccessTokenStore, SqlServerOpaqueAccessTokenStore>());
 
         return builder;
     }

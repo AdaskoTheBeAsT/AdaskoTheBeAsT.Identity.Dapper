@@ -9,6 +9,7 @@ app.MapGroup("/api/auth")
         endpoints.EnableRegistration = true;
         endpoints.EnableMfaEndpoints = true;
         endpoints.EnableMfaSetupLinkEndpoints = true;
+        endpoints.EnableJwksEndpoint = true;
     });
 ```
 
@@ -20,6 +21,7 @@ app.MapGroup("/api/auth")
 | `POST /api/auth/refresh` | Anonymous | `{ refreshToken }` | `200` `JwtLoginResponse` | Single-use rotation bound to `sid` and `SecurityStamp`. **Replaying a consumed token revokes the entire session family.** |
 | `POST /api/auth/revoke` | Bearer | `{ scope?, updateSecurityStamp? }` (optional) | `204 No Content` | `scope` is `'Session'` (default), `'Token'`, or `'AllSessions'`. |
 | `POST /api/auth/register` | Anonymous | `{ userName?, email, password, phoneNumber? }` | `201` `{ userId }` | Mapped when `EnableRegistration = true`. |
+| `GET /api/auth/.well-known/jwks.json` | Anonymous | — | `200` RFC 7517 / RFC 9964 JWK Set | Mapped when `EnableJwksEndpoint = true`. Path is configurable via `JwksPath`; keys filtered by `JwksKeyFilter`. Exports public `AKP`, `EC`, and `RSA` keys only. |
 | `GET /api/auth/mfa/status` | Bearer | — | `200` `JwtMfaStatusResponse` | Returns `{ twoFactorEnabled, hasAuthenticator, recoveryCodesLeft, enabledMethods }`. |
 | `POST /api/auth/mfa/authenticator/setup` | Bearer *or* bootstrap token | `{ mfaChallengeToken? }` (optional) | `200` `{ sharedKey, authenticatorUri, qrCodeSvg? }` | Stages a pending TOTP secret; does not activate MFA until confirmed. Use Data Protection to encrypt the key at rest. |
 | `POST /api/auth/mfa/authenticator/confirm` | Bearer *or* bootstrap token | `{ code, mfaChallengeToken? }` | `200` `{ twoFactorEnabled, recoveryCodes, loginResponse? }` | Activates TOTP, generates initial recovery codes, and issues `loginResponse` when confirming via `mfaChallengeToken`. |

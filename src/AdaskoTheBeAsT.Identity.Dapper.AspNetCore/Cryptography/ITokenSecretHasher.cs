@@ -4,7 +4,7 @@ namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Cryptography;
 
 public interface ITokenSecretHasher
 {
-    string GenerateOpaqueToken(int byteCount = 32);
+    string GenerateOpaqueToken(int? byteCount = null);
 
     string GenerateSixDigitCode();
 

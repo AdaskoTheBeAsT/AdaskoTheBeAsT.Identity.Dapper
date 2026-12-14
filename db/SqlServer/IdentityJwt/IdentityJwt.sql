@@ -2,8 +2,8 @@ IF OBJECT_ID(N'[dbo].[IdentityJwtRefreshTokens]', N'U') IS NULL
 BEGIN
     CREATE TABLE [dbo].[IdentityJwtRefreshTokens] (
         [Id]                    UNIQUEIDENTIFIER   NOT NULL CONSTRAINT [PK_IdentityJwtRefreshTokens] PRIMARY KEY NONCLUSTERED,
-        [TokenHash]             CHAR(64)           NOT NULL,
-        [HashKeyId]             NVARCHAR(64)       NOT NULL,
+        [TokenHash]             VARCHAR(128)       NOT NULL,
+        [HashKeyId]             NVARCHAR(128)      NOT NULL,
         [SessionId]             NVARCHAR(64)       NOT NULL,
         [UserId]                NVARCHAR(450)      NOT NULL,
         [SecurityStamp]         NVARCHAR(256)      NULL,
@@ -12,7 +12,7 @@ BEGIN
         [ExpiresAtUtc]          DATETIMEOFFSET(7)  NOT NULL,
         [SessionExpiresAtUtc]   DATETIMEOFFSET(7)  NOT NULL,
         [ConsumedAtUtc]         DATETIMEOFFSET(7)  NULL,
-        [ReplacedByTokenHash]   CHAR(64)           NULL,
+        [ReplacedByTokenHash]   VARCHAR(128)       NULL,
         [RevokedAtUtc]          DATETIMEOFFSET(7)  NULL,
         [RevocationReason]      NVARCHAR(128)      NULL
     );
@@ -37,14 +37,14 @@ IF OBJECT_ID(N'[dbo].[IdentityJwtMfaChallenges]', N'U') IS NULL
 BEGIN
     CREATE TABLE [dbo].[IdentityJwtMfaChallenges] (
         [ChallengeId]          UNIQUEIDENTIFIER   NOT NULL CONSTRAINT [PK_IdentityJwtMfaChallenges] PRIMARY KEY NONCLUSTERED,
-        [TokenHash]            CHAR(64)           NOT NULL,
-        [HashKeyId]            NVARCHAR(64)       NOT NULL,
+        [TokenHash]            VARCHAR(128)       NOT NULL,
+        [HashKeyId]            NVARCHAR(128)      NOT NULL,
         [Purpose]              TINYINT            NOT NULL,
         [UserId]               NVARCHAR(450)      NOT NULL,
         [SecurityStamp]        NVARCHAR(256)      NULL,
         [AllowedMethods]       NVARCHAR(128)      NOT NULL,
         [SelectedMethod]       NVARCHAR(32)       NULL,
-        [OtpCodeHash]          CHAR(64)           NULL,
+        [OtpCodeHash]          VARCHAR(128)       NULL,
         [AttemptCount]         INT                NOT NULL,
         [MaxAttempts]          INT                NOT NULL,
         [ResendCount]          INT                NOT NULL,
@@ -80,6 +80,42 @@ BEGIN
 
     CREATE NONCLUSTERED INDEX [IX_IdentityJwtRevocations_ExpiresAtUtc]
         ON [dbo].[IdentityJwtRevocations] ([ExpiresAtUtc] ASC);
+END;
+GO
+
+IF OBJECT_ID(N'[dbo].[IdentityJwtOpaqueAccessTokens]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[IdentityJwtOpaqueAccessTokens] (
+        [Id]                    UNIQUEIDENTIFIER   NOT NULL CONSTRAINT [PK_IdentityJwtOpaqueAccessTokens] PRIMARY KEY NONCLUSTERED,
+        [TokenHash]             VARCHAR(128)       NOT NULL,
+        [HashKeyId]             NVARCHAR(128)      NOT NULL,
+        [JwtId]                 NVARCHAR(64)       NOT NULL,
+        [SessionId]             NVARCHAR(64)       NOT NULL,
+        [UserId]                NVARCHAR(450)      NOT NULL,
+        [Issuer]                NVARCHAR(256)      NOT NULL,
+        [AudiencesJson]         NVARCHAR(MAX)      NOT NULL,
+        [AuthenticationMethods] NVARCHAR(128)      NOT NULL,
+        [ClaimsJson]            NVARCHAR(MAX)      NOT NULL,
+        [IssuedAtUtc]           DATETIMEOFFSET(7)  NOT NULL,
+        [ExpiresAtUtc]          DATETIMEOFFSET(7)  NOT NULL,
+        [RevokedAtUtc]          DATETIMEOFFSET(7)  NULL,
+        [RevocationReason]      NVARCHAR(128)      NULL
+    );
+
+    CREATE UNIQUE CLUSTERED INDEX [IX_IdentityJwtOpaqueAccessTokens_TokenHash]
+        ON [dbo].[IdentityJwtOpaqueAccessTokens] ([TokenHash] ASC);
+
+    CREATE NONCLUSTERED INDEX [IX_IdentityJwtOpaqueAccessTokens_JwtId]
+        ON [dbo].[IdentityJwtOpaqueAccessTokens] ([JwtId] ASC);
+
+    CREATE NONCLUSTERED INDEX [IX_IdentityJwtOpaqueAccessTokens_SessionId]
+        ON [dbo].[IdentityJwtOpaqueAccessTokens] ([SessionId] ASC);
+
+    CREATE NONCLUSTERED INDEX [IX_IdentityJwtOpaqueAccessTokens_UserId]
+        ON [dbo].[IdentityJwtOpaqueAccessTokens] ([UserId] ASC);
+
+    CREATE NONCLUSTERED INDEX [IX_IdentityJwtOpaqueAccessTokens_ExpiresAtUtc]
+        ON [dbo].[IdentityJwtOpaqueAccessTokens] ([ExpiresAtUtc] ASC);
 END;
 GO
 

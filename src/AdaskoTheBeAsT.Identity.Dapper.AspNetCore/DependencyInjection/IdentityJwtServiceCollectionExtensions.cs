@@ -63,6 +63,49 @@ public static class IdentityJwtServiceCollectionExtensions
         return new IdentityJwtBuilder<TUser>(services);
     }
 
+    public static IIdentityJwtBuilder<TUser> AddSigningCredentialsProvider<TUser, TProvider>(
+        this IIdentityJwtBuilder<TUser> builder)
+        where TUser : class
+        where TProvider : class, IJwtSigningCredentialsProvider
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.Services.Replace(ServiceDescriptor.Singleton<IJwtSigningCredentialsProvider, TProvider>());
+        builder.Services.AddOptions<IdentityJwtOptions>()
+            .Configure(options => options.UseCustomKeyProviders = true);
+        return builder;
+    }
+
+    public static IIdentityJwtBuilder<TUser> AddValidationKeysProvider<TUser, TProvider>(
+        this IIdentityJwtBuilder<TUser> builder)
+        where TUser : class
+        where TProvider : class, IJwtValidationKeysProvider
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.Services.Replace(ServiceDescriptor.Singleton<IJwtValidationKeysProvider, TProvider>());
+        builder.Services.AddOptions<IdentityJwtOptions>()
+            .Configure(options => options.UseCustomKeyProviders = true);
+        return builder;
+    }
+
+    public static IIdentityJwtBuilder<TUser> AddOpaqueAccessTokenStore<TUser, TStore>(
+        this IIdentityJwtBuilder<TUser> builder)
+        where TUser : class
+        where TStore : class, IOpaqueAccessTokenStore
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.Services.Replace(ServiceDescriptor.Singleton<IOpaqueAccessTokenStore, TStore>());
+        return builder;
+    }
+
+    public static IIdentityJwtBuilder<TUser> AddDistributedCacheOpaqueAccessTokenStore<TUser>(
+        this IIdentityJwtBuilder<TUser> builder)
+        where TUser : class
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.Services.Replace(ServiceDescriptor.Singleton<IOpaqueAccessTokenStore, DistributedCacheOpaqueAccessTokenStore>());
+        return builder;
+    }
+
     public static IIdentityJwtBuilder<TUser> AddClaimKindSupport<TUser>(
         this IIdentityJwtBuilder<TUser> builder,
         Action<IdentityJwtClaimKindOptions>? configure = null)
@@ -166,6 +209,7 @@ public static class IdentityJwtServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.Replace(ServiceDescriptor.Singleton<ITokenRevocationStore, DistributedCacheTokenRevocationStore>());
+        builder.Services.Replace(ServiceDescriptor.Singleton<IOpaqueAccessTokenStore, DistributedCacheOpaqueAccessTokenStore>());
         builder.Services.Replace(ServiceDescriptor.Singleton<IAtomicMfaChallengeCache, TMfaCache>());
         builder.Services.Replace(ServiceDescriptor.Singleton<IMfaChallengeStore, DistributedCacheMfaChallengeStore>());
         builder.Services.AddOptions<IdentityJwtOptions>()
@@ -181,7 +225,11 @@ public static class IdentityJwtServiceCollectionExtensions
         services.TryAddSingleton<ITokenSecretHasher, HmacTokenSecretHasher>();
         services.TryAddSingleton<IJwtSigningCredentialsProvider, DefaultJwtSigningCredentialsProvider>();
         services.TryAddSingleton<IJwtValidationKeysProvider, DefaultJwtValidationKeysProvider>();
-        services.TryAddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
+        services.TryAddSingleton<IJwtJwksProvider, DefaultJwtJwksProvider>();
+        services.TryAddSingleton<IOpaqueAccessTokenStore, InMemoryOpaqueAccessTokenStore>();
+        services.TryAddSingleton<JwtTokenGenerator>();
+        services.TryAddSingleton<OpaqueAccessTokenGenerator>();
+        services.TryAddSingleton<IJwtTokenGenerator, AccessTokenGeneratorDispatcher>();
 
         services.TryAddSingleton<ITokenRevocationStore, InMemoryTokenRevocationStore>();
         services.TryAddSingleton<IRefreshTokenStore, InMemoryRefreshTokenStore>();

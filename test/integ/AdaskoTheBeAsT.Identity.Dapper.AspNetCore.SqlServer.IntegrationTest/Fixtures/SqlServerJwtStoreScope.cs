@@ -72,10 +72,10 @@ internal sealed class SqlServerJwtStoreScope : IDisposable, IAsyncDisposable
         jwt.Issuer = "https://sql-integ.example.test";
         jwt.Audiences.Add("https://sql-api.example.test");
         jwt.SigningKeys.Add(
-            new JwtSigningKeyDescriptor
+            new HmacSigningKey
             {
                 Kid = "sql-hmac",
-                Algorithm = JwtKeyAlgorithm.HS256,
+                Algorithm = HmacSigningAlgorithm.HS256,
                 SymmetricKey = Convert.ToBase64String(new byte[32]),
             });
     }

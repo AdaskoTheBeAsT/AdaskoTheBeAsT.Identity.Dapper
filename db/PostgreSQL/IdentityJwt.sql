@@ -35,6 +35,17 @@ CREATE TABLE IF NOT EXISTS "public"."identityjwt_revocations" (
     reason VARCHAR(128)
 );
 
+CREATE TABLE IF NOT EXISTS "public"."identityjwt_access" (
+    row_key VARCHAR(64) NOT NULL PRIMARY KEY,
+    payload TEXT NOT NULL,
+    expiry BIGINT NOT NULL,
+    scope_key VARCHAR(64),
+    owner_key VARCHAR(64),
+    ordinal INTEGER NOT NULL,
+    revoked BIGINT,
+    reason VARCHAR(128)
+);
+
 CREATE TABLE IF NOT EXISTS "public"."identityjwt_kinds" (
     row_key VARCHAR(64) NOT NULL PRIMARY KEY,
     payload TEXT NOT NULL,
@@ -67,6 +78,14 @@ CREATE INDEX IF NOT EXISTS "identityjwt_m_exp" ON "public"."identityjwt_mfa" (ex
 
 CREATE INDEX IF NOT EXISTS "identityjwt_v_exp" ON "public"."identityjwt_revocations" (expiry, row_key);
 
+CREATE INDEX IF NOT EXISTS "identityjwt_a_scope" ON "public"."identityjwt_access" (scope_key);
+
+CREATE INDEX IF NOT EXISTS "identityjwt_a_owner" ON "public"."identityjwt_access" (owner_key);
+
+CREATE INDEX IF NOT EXISTS "identityjwt_a_ord" ON "public"."identityjwt_access" (ordinal);
+
+CREATE INDEX IF NOT EXISTS "identityjwt_a_exp" ON "public"."identityjwt_access" (expiry, row_key);
+
 CREATE INDEX IF NOT EXISTS "identityjwt_k_ord" ON "public"."identityjwt_kinds" (ordinal);
 
 CREATE INDEX IF NOT EXISTS "identityjwt_c_ord" ON "public"."identityjwt_claims" (ordinal);
@@ -78,6 +97,8 @@ INSERT INTO "public"."identityjwt_locks" (bucket, stamp) VALUES ('refresh', 0) O
 INSERT INTO "public"."identityjwt_locks" (bucket, stamp) VALUES ('mfa', 0) ON CONFLICT (bucket) DO NOTHING;
 
 INSERT INTO "public"."identityjwt_locks" (bucket, stamp) VALUES ('revocations', 0) ON CONFLICT (bucket) DO NOTHING;
+
+INSERT INTO "public"."identityjwt_locks" (bucket, stamp) VALUES ('access', 0) ON CONFLICT (bucket) DO NOTHING;
 
 INSERT INTO "public"."identityjwt_locks" (bucket, stamp) VALUES ('catalog', 0) ON CONFLICT (bucket) DO NOTHING;
 

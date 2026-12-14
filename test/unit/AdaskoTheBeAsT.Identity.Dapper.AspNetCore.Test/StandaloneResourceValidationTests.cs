@@ -73,10 +73,10 @@ public sealed class StandaloneResourceValidationTests
             TokenHashKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
         };
         issuerOptions.Audiences.Add("https://orders-api.example.test");
-        issuerOptions.SigningKeys.Add(new JwtSigningKeyDescriptor
+        issuerOptions.SigningKeys.Add(new EcdsaSigningKey
         {
             Kid = "ec-idp-1",
-            Algorithm = JwtKeyAlgorithm.ES256,
+            Algorithm = EcdsaSigningAlgorithm.ES256,
             Pem = privatePem,
             IsActiveSigningKey = true,
         });
@@ -103,10 +103,10 @@ public sealed class StandaloneResourceValidationTests
             {
                 v.Issuer = "https://idp.example.test";
                 v.Audiences.Add("https://orders-api.example.test");
-                v.SigningKeys.Add(new JwtSigningKeyDescriptor
+                v.SigningKeys.Add(new EcdsaSigningKey
                 {
                     Kid = "ec-idp-1",
-                    Algorithm = JwtKeyAlgorithm.ES256,
+                    Algorithm = EcdsaSigningAlgorithm.ES256,
                     Pem = publicPem,
                     IsActiveSigningKey = false,
                 });

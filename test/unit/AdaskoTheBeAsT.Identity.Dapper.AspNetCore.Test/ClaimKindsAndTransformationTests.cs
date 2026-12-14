@@ -289,10 +289,10 @@ public sealed class ClaimKindsAndTransformationTests
             TokenHashKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
         };
         issuerOptions.Audiences.Add("https://invoices-api.example.test");
-        issuerOptions.SigningKeys.Add(new JwtSigningKeyDescriptor
+        issuerOptions.SigningKeys.Add(new EcdsaSigningKey
         {
             Kid = "ec-standalone-1",
-            Algorithm = JwtKeyAlgorithm.ES256,
+            Algorithm = EcdsaSigningAlgorithm.ES256,
             Pem = privatePem,
             IsActiveSigningKey = true,
         });
@@ -312,10 +312,10 @@ public sealed class ClaimKindsAndTransformationTests
             {
                 v.Issuer = "https://idp.example.test";
                 v.Audiences.Add("https://invoices-api.example.test");
-                v.SigningKeys.Add(new JwtSigningKeyDescriptor
+                v.SigningKeys.Add(new EcdsaSigningKey
                 {
                     Kid = "ec-standalone-1",
-                    Algorithm = JwtKeyAlgorithm.ES256,
+                    Algorithm = EcdsaSigningAlgorithm.ES256,
                     Pem = publicPem,
                     IsActiveSigningKey = false,
                 });
@@ -418,10 +418,10 @@ public sealed class ClaimKindsAndTransformationTests
             Issuer = "https://auth.example.test",
         };
         options.Audiences.Add("https://api.example.test");
-        options.SigningKeys.Add(new JwtSigningKeyDescriptor
+        options.SigningKeys.Add(new HmacSigningKey
         {
             Kid = "hs-valid",
-            Algorithm = JwtKeyAlgorithm.HS256,
+            Algorithm = HmacSigningAlgorithm.HS256,
             SymmetricKey = Convert.ToBase64String(new byte[32]),
         });
         options.ClaimKinds.EnableClaimsTransformation = true;

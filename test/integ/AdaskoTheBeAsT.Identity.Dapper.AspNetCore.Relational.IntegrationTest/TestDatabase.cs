@@ -144,10 +144,10 @@ internal sealed class TestDatabase(
         {
             options.Issuer = "issuer";
             options.Audiences.Add("test");
-            options.SigningKeys.Add(new JwtSigningKeyDescriptor
+            options.SigningKeys.Add(new HmacSigningKey
             {
                 Kid = "test",
-                Algorithm = JwtKeyAlgorithm.HS256,
+                Algorithm = HmacSigningAlgorithm.HS256,
                 SymmetricKey = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
             });
         }).AddClaimKindTransformation();

@@ -5,7 +5,6 @@ using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Cryptography;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Options;
 using AwesomeAssertions;
 using Xunit;
-using MSOptions = Microsoft.Extensions.Options.Options;
 
 namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Test;
 
@@ -62,9 +61,9 @@ public sealed class JwtConfigurationEdgeCaseTests
             ClockSkew = TimeSpan.FromMinutes(16),
         };
         options.Audiences.Add(" ");
-        options.SigningKeys.Add(new JwtSigningKeyDescriptor { Kid = " " });
-        options.SigningKeys.Add(CreateHmacKey(JwtKeyAlgorithm.HS256));
-        options.SigningKeys.Add(CreateHmacKey(JwtKeyAlgorithm.HS512));
+        options.SigningKeys.Add(new HmacSigningKey { Kid = " " });
+        options.SigningKeys.Add(CreateHmacKey(HmacSigningAlgorithm.HS256));
+        options.SigningKeys.Add(CreateHmacKey(HmacSigningAlgorithm.HS512));
 
         var result = new IdentityJwtValidationOptionsValidator().Validate(name: null, options);
 
@@ -87,7 +86,7 @@ public sealed class JwtConfigurationEdgeCaseTests
             TokenHashKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
         };
         options.Audiences.Add("audience");
-        var key = CreateHmacKey(JwtKeyAlgorithm.HS256);
+        var key = CreateHmacKey(HmacSigningAlgorithm.HS256);
         key.IsActiveSigningKey = false;
         options.SigningKeys.Add(key);
         var validator = new IdentityJwtOptionsValidator();
@@ -106,9 +105,9 @@ public sealed class JwtConfigurationEdgeCaseTests
     }
 
     [Theory]
-    [InlineData(JwtKeyAlgorithm.HS384, 48)]
-    [InlineData(JwtKeyAlgorithm.HS512, 64)]
-    public void HmacSigningKeysEnforceAlgorithmSpecificUtf8Length(JwtKeyAlgorithm algorithm, int minimum)
+    [InlineData(HmacSigningAlgorithm.HS384, 48)]
+    [InlineData(HmacSigningAlgorithm.HS512, 64)]
+    public void HmacSigningKeysEnforceAlgorithmSpecificUtf8Length(HmacSigningAlgorithm algorithm, int minimum)
     {
         var options = new IdentityJwtValidationOptions { Issuer = "issuer" };
         options.Audiences.Add("audience");
@@ -130,10 +129,10 @@ public sealed class JwtConfigurationEdgeCaseTests
     public void ValidationAcceptsPublicKeysButIssuanceRequiresPrivateKeyAndCorrectCurve()
     {
         using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var key = new JwtSigningKeyDescriptor
+        var key = new EcdsaSigningKey
         {
             Kid = "ec",
-            Algorithm = JwtKeyAlgorithm.ES256,
+            Algorithm = EcdsaSigningAlgorithm.ES256,
             Pem = ecdsa.ExportSubjectPublicKeyInfoPem(),
             IsActiveSigningKey = true,
         };
@@ -151,7 +150,7 @@ public sealed class JwtConfigurationEdgeCaseTests
         issuer.Validate(name: null, options).Failed.Should().BeTrue();
         key.Pem = ecdsa.ExportECPrivateKeyPem();
         issuer.Validate(name: null, options).Succeeded.Should().BeTrue();
-        key.Algorithm = JwtKeyAlgorithm.ES384;
+        key.Algorithm = EcdsaSigningAlgorithm.ES384;
         validator.Validate(name: null, options).Failures.Should().ContainSingle().Which.Should().Contain("384-bit EC curve");
         key.Pem = null;
         validator.Validate(name: null, options).Failures.Should().ContainSingle().Which.Should().Contain("requires Pem");
@@ -161,10 +160,10 @@ public sealed class JwtConfigurationEdgeCaseTests
     public void ShortAndMissingRsaKeysAreRejectedAndPs384IsAccepted()
     {
         using var rsa = RSA.Create(1024);
-        var key = new JwtSigningKeyDescriptor
+        var key = new RsaSigningKey
         {
             Kid = nameof(rsa),
-            Algorithm = JwtKeyAlgorithm.PS384,
+            Algorithm = RsaSigningAlgorithm.PS384,
             Pem = rsa.ExportSubjectPublicKeyInfoPem(),
         };
         var options = new IdentityJwtValidationOptions { Issuer = "issuer" };
@@ -185,7 +184,7 @@ public sealed class JwtConfigurationEdgeCaseTests
     {
         const string token = "opaque-test-value";
         var options = new IdentityJwtOptions { AllowUnkeyedSha256InDevelopment = true };
-        var hasher = new HmacTokenSecretHasher(MSOptions.Create(options));
+        var hasher = new HmacTokenSecretHasher(options);
         var digest = hasher.HashToken(token);
 
         digest.HashHex.Should().Be(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))));
@@ -200,12 +199,12 @@ public sealed class JwtConfigurationEdgeCaseTests
         FluentActions.Invoking(() => hasher.GenerateOpaqueToken(byteCount: 15)).Should().Throw<ArgumentOutOfRangeException>();
 
         options.AllowUnkeyedSha256InDevelopment = false;
-        var strict = new HmacTokenSecretHasher(MSOptions.Create(options));
+        var strict = new HmacTokenSecretHasher(options);
         strict.VerifyToken(token, digest.HashHex, digest.KeyId).Should().BeFalse();
         FluentActions.Invoking(() => strict.HashToken(token)).Should().Throw<InvalidOperationException>();
     }
 
-    private static JwtSigningKeyDescriptor CreateHmacKey(JwtKeyAlgorithm algorithm) =>
+    private static HmacSigningKey CreateHmacKey(HmacSigningAlgorithm algorithm) =>
         new()
         {
             Kid = "hmac",
