@@ -143,6 +143,7 @@ public sealed partial class SqlServerJwtFixture : IAsyncLifetime
         await ExecuteSqlBatchesAsync(conn, await ReadEmbeddedScriptAsync("SqlScripts.IdentityJwtRefreshTokens.sql"), ct);
         await ExecuteSqlBatchesAsync(conn, await ReadEmbeddedScriptAsync("SqlScripts.IdentityJwtMfaChallenges.sql"), ct);
         await ExecuteSqlBatchesAsync(conn, await ReadEmbeddedScriptAsync("SqlScripts.IdentityJwtRevocations.sql"), ct);
+        await ExecuteSqlBatchesAsync(conn, await ReadEmbeddedScriptAsync("SqlScripts.IdentityJwtOpaqueAccessTokens.sql"), ct);
         await ExecuteSqlBatchesAsync(conn, await ReadEmbeddedScriptAsync("SqlScripts.AspNetClaimKinds.sql"), ct);
         await ExecuteSqlBatchesAsync(conn, await ReadEmbeddedScriptAsync("SqlScripts.AspNetClaims.sql"), ct);
 

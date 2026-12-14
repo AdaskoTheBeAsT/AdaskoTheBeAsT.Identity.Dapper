@@ -11,8 +11,8 @@ Version `6.0.0` is a major release introducing post-quantum ML-DSA JWT signing (
 | 5.x `JwtKeyAlgorithm` | 6.0.0 Key Type | 6.0.0 Algorithm Enum / Property |
 | --- | --- | --- |
 | `HS256`, `HS384`, `HS512` | `HmacSigningKey` | `HmacSigningAlgorithm.HS256` / `HS384` / `HS512` |
-| `RS256`, `RS384`, `RS512`, `PS256`, `PS384`, `PS512` | `RsaSigningKey` | `RsaSigningAlgorithm.*` |
-| `ES256`, `ES384`, `ES512` | `EcdsaSigningKey` | `EcdsaSigningAlgorithm.ES256` / `ES384` / `ES512` |
+| `PS256`, `PS384`, `RS256` | `RsaSigningKey` | `RsaSigningAlgorithm.PS256` / `PS384` / `RS256` |
+| `ES256`, `ES384` | `EcdsaSigningKey` | `EcdsaSigningAlgorithm.ES256` / `ES384` |
 | *(new — post-quantum)* | `MlDsaSigningKey` | `MlDsaSigningAlgorithm.MLDsa44` / `MLDsa65` / `MLDsa87` |
 | *(new — KMS/HSM/custom)* | `CustomSigningKey` | `Algorithm` string + `SecurityKey` / `KeyFactory` |
 
@@ -55,8 +55,10 @@ If you bind `IdentityJwtOptions` or `IdentityJwtValidationOptions` from `IConfig
 
 ### 4. Apply database schema updates before deploying 6.0.0
 
-- **SQL Server:** Widen `[TokenHash]`, `[ReplacedByTokenHash]`, and `[OtpCodeHash]` from `CHAR(64)` to `VARCHAR(128)` and `[HashKeyId]` from `NVARCHAR(64)` to `NVARCHAR(128)` to accommodate SHA-384/SHA-512/SHA3 digests and algorithm-versioned key IDs. Create the `[IdentityJwtOpaqueAccessTokens]` table if you use `AccessTokenFormat.Opaque` (or run `SqlServerJwtSchemaHelper.EnsureSchemaAndTablesAsync` / updated `db/SqlServer/IdentityJwt/IdentityJwt.sql`).
-- **PostgreSQL / SQLite / MySQL / Oracle:** Run the updated `db/<Provider>/IdentityJwt.sql` (or `<Provider>JwtSchemaHelper.EnsureSchemaAndTablesAsync`) to add the `<prefix>_access` table, its indexes, and the `'access'` lock row. Existing hash columns already use `VARCHAR(64)` SHA-256 row keys and JSON `payload`, so no existing column resize is needed.
+- **SQL Server (required for all SQL Server JWT-store deployments, including JWT-only):**
+  1. **Create `[IdentityJwtOpaqueAccessTokens]`:** Revocation, refresh replay cascade, and `JwtStoreCleanupHostedService` call `IOpaqueAccessTokenStore` unconditionally, so omitting this table causes missing-object errors even when issuing JWTs. Running the updated `db/SqlServer/IdentityJwt/IdentityJwt.sql` or `SqlServerJwtSchemaHelper.BuildCreateSchemaAndTablesSql(...)` creates any missing tables (they are create-only `IF OBJECT_ID(...) IS NULL` scripts).
+  2. **Alter existing 5.x columns explicitly:** Create-only scripts do not modify already-existing tables. On existing databases, run explicit `ALTER TABLE` statements to widen `[TokenHash]`, `[ReplacedByTokenHash]`, and `[OtpCodeHash]` from `CHAR(64)` to `VARCHAR(128)` (dropping and recreating the clustered `IX_*_TokenHash` indexes on `IdentityJwtRefreshTokens` and `IdentityJwtMfaChallenges` around altering `[TokenHash]`) and `[HashKeyId]` from `NVARCHAR(64)` to `NVARCHAR(128)` to accommodate SHA-384/SHA-512/SHA3 digests and algorithm-versioned key IDs.
+- **PostgreSQL / SQLite / MySQL / Oracle (required for all relational JWT-store deployments):** Run the updated `db/<Provider>/IdentityJwt.sql` (or `<Provider>JwtSchemaHelper.EnsureSchemaAndTablesAsync`) to add the `<prefix>_access` table, its indexes, and the `'access'` lock row. Existing hash columns already use `VARCHAR(64)` SHA-256 row keys and JSON `payload`, so no existing column resize is needed.
 
 ### 5. Adopting ML-DSA (post-quantum JWT signing)
 

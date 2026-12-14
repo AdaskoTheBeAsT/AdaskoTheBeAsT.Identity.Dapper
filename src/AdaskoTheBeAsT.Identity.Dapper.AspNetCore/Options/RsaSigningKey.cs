@@ -62,7 +62,12 @@ public sealed class RsaSigningKey : JwtSigningKey
                 }
             }
 
-            var securityKey = new RsaSecurityKey(rsa) { KeyId = Kid };
+            // Use a key-scoped CryptoProviderFactory so IdentityModel does not cache disposed RSA handles globally.
+            var securityKey = new RsaSecurityKey(rsa)
+            {
+                KeyId = Kid,
+                CryptoProviderFactory = new CryptoProviderFactory(),
+            };
             return new JwtMaterializedKey(securityKey, AlgorithmName, rsa);
         }
         catch

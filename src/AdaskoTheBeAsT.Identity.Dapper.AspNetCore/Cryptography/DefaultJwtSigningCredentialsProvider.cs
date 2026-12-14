@@ -17,27 +17,25 @@ public sealed class DefaultJwtSigningCredentialsProvider : IJwtSigningCredential
     {
         ArgumentNullException.ThrowIfNull(options);
         var value = options.Value;
+        if (value.AccessTokenFormat == AccessTokenFormat.Opaque || value.UseCustomKeyProviders)
+        {
+            return;
+        }
+
         var active = value.SigningKeys.FirstOrDefault(k => k.IsActiveSigningKey);
         if (active == null)
         {
-            if (value.AccessTokenFormat == AccessTokenFormat.Opaque || value.UseCustomKeyProviders)
-            {
-                return;
-            }
-
             throw new InvalidOperationException("No active JwtSigningKey is configured.");
         }
 
         var materialized = active.CreateSecurityKey(requirePrivateKey: true);
         _ownedResources.Add(materialized);
 
-        var cryptoProviderFactory = new CryptoProviderFactory();
-        materialized.Key.CryptoProviderFactory = cryptoProviderFactory;
         _signingCredentials = new SigningCredentials(
             materialized.Key,
             materialized.AlgorithmName)
         {
-            CryptoProviderFactory = cryptoProviderFactory,
+            CryptoProviderFactory = materialized.Key.CryptoProviderFactory,
         };
     }
 

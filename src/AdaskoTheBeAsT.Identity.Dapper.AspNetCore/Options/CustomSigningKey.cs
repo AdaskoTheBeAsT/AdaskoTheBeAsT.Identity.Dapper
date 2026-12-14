@@ -36,12 +36,16 @@ public sealed class CustomSigningKey : JwtSigningKey
             var produced = KeyFactory(requirePrivateKey)
                 ?? throw new InvalidOperationException(
                     $"Custom JWT key '{Kid}' KeyFactory returned null.");
-            if (string.IsNullOrWhiteSpace(produced.Key.KeyId))
+            try
             {
-                produced.Key.KeyId = Kid;
+                EnsureKeyIdMatches(produced.Key);
+                return produced;
             }
-
-            return produced;
+            catch
+            {
+                produced.Dispose();
+                throw;
+            }
         }
 
         if (SecurityKey == null)
@@ -50,11 +54,22 @@ public sealed class CustomSigningKey : JwtSigningKey
                 $"Custom JWT key '{Kid}' requires SecurityKey or KeyFactory.");
         }
 
-        if (string.IsNullOrWhiteSpace(SecurityKey.KeyId))
+        EnsureKeyIdMatches(SecurityKey);
+        return new JwtMaterializedKey(SecurityKey, Algorithm);
+    }
+
+    private void EnsureKeyIdMatches(SecurityKey key)
+    {
+        if (string.IsNullOrWhiteSpace(key.KeyId))
         {
-            SecurityKey.KeyId = Kid;
+            key.KeyId = Kid;
+            return;
         }
 
-        return new JwtMaterializedKey(SecurityKey, Algorithm);
+        if (!string.Equals(key.KeyId, Kid, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"Custom JWT key '{Kid}' resolved a SecurityKey with mismatched KeyId '{key.KeyId}'.");
+        }
     }
 }

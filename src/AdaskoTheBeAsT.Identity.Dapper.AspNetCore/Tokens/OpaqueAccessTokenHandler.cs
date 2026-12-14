@@ -82,7 +82,7 @@ public sealed class OpaqueAccessTokenHandler : TokenHandler
         return new TokenValidationResult
         {
             IsValid = true,
-            ClaimsIdentity = BuildClaimsIdentity(record, validationParameters.AuthenticationType),
+            ClaimsIdentity = BuildClaimsIdentity(record, securityToken, validationParameters),
             SecurityToken = securityToken,
         };
     }
@@ -122,45 +122,49 @@ public sealed class OpaqueAccessTokenHandler : TokenHandler
 
     private static ClaimsIdentity BuildClaimsIdentity(
         OpaqueAccessTokenRecord record,
-        string? authenticationType)
+        OpaqueSecurityToken securityToken,
+        TokenValidationParameters validationParameters)
     {
+        var identity = validationParameters.CreateClaimsIdentity(securityToken, record.Issuer);
         var claims = new List<Claim>(record.Claims.Count + record.AuthenticationMethods.Count + record.Audiences.Count + 8);
         foreach (var item in record.Claims)
         {
-            claims.Add(new Claim(item.Type, item.Value, item.ValueType));
+            claims.Add(new Claim(item.Type, item.Value, item.ValueType, record.Issuer));
         }
 
-        claims.Add(new Claim(IdentityJwtClaimTypes.Subject, record.UserId));
-        claims.Add(new Claim(ClaimTypes.NameIdentifier, record.UserId));
-        claims.Add(new Claim(IdentityJwtClaimTypes.JwtId, record.JwtId));
-        claims.Add(new Claim(IdentityJwtClaimTypes.SessionId, record.SessionId));
-        claims.Add(new Claim(IdentityJwtClaimTypes.Issuer, record.Issuer));
+        claims.Add(new Claim(IdentityJwtClaimTypes.Subject, record.UserId, ClaimValueTypes.String, record.Issuer));
+        claims.Add(new Claim(ClaimTypes.NameIdentifier, record.UserId, ClaimValueTypes.String, record.Issuer));
+        claims.Add(new Claim(IdentityJwtClaimTypes.JwtId, record.JwtId, ClaimValueTypes.String, record.Issuer));
+        claims.Add(new Claim(IdentityJwtClaimTypes.SessionId, record.SessionId, ClaimValueTypes.String, record.Issuer));
+        claims.Add(new Claim(IdentityJwtClaimTypes.Issuer, record.Issuer, ClaimValueTypes.String, record.Issuer));
         claims.Add(new Claim(
             IdentityJwtClaimTypes.IssuedAt,
             record.IssuedAtUtc.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
-            ClaimValueTypes.Integer64));
+            ClaimValueTypes.Integer64,
+            record.Issuer));
         claims.Add(new Claim(
             IdentityJwtClaimTypes.NotBefore,
             record.IssuedAtUtc.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
-            ClaimValueTypes.Integer64));
+            ClaimValueTypes.Integer64,
+            record.Issuer));
         claims.Add(new Claim(
             IdentityJwtClaimTypes.Expiration,
             record.ExpiresAtUtc.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
-            ClaimValueTypes.Integer64));
+            ClaimValueTypes.Integer64,
+            record.Issuer));
 
         foreach (var aud in record.Audiences)
         {
-            claims.Add(new Claim(IdentityJwtClaimTypes.Audience, aud));
+            claims.Add(new Claim(IdentityJwtClaimTypes.Audience, aud, ClaimValueTypes.String, record.Issuer));
         }
 
         foreach (var amr in record.AuthenticationMethods)
         {
-            claims.Add(new Claim(IdentityJwtClaimTypes.AuthenticationMethods, amr));
+            claims.Add(new Claim(IdentityJwtClaimTypes.AuthenticationMethods, amr, ClaimValueTypes.String, record.Issuer));
         }
 
-        return new ClaimsIdentity(
-            claims,
-            string.IsNullOrWhiteSpace(authenticationType) ? "AuthenticationTypes.Federation" : authenticationType);
+        identity.AddClaims(claims);
+        return identity;
     }
 
     private async Task<OpaqueAccessTokenRecord?> FindRecordAsync(string token)

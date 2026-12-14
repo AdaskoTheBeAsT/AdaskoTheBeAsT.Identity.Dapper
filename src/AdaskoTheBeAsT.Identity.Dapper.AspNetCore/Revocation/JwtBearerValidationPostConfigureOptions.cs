@@ -386,21 +386,26 @@ public sealed class JwtBearerValidationPostConfigureOptions : IPostConfigureOpti
             ValidAudiences = cfg.Audiences.ToArray(),
             ValidateLifetime = true,
             RequireExpirationTime = true,
+            RequireSignedTokens = true,
+            ValidateIssuerSigningKey = true,
             ClockSkew = cfg.ClockSkew,
             LifetimeValidator = ValidateLifetimeWithTimeProvider,
         };
 
+        if (effectiveMode is AccessTokenValidationMode.OpaqueOnly or AccessTokenValidationMode.JwtOrOpaque &&
+            options.UseSecurityTokenValidators)
+        {
+            throw new InvalidOperationException(
+                "JwtBearerOptions.UseSecurityTokenValidators = true is incompatible with OpaqueOnly and JwtOrOpaque access token validation modes. Use the default TokenHandler pipeline instead.");
+        }
+
         if (effectiveMode == AccessTokenValidationMode.OpaqueOnly)
         {
-            parameters.RequireSignedTokens = false;
-            parameters.ValidateIssuerSigningKey = false;
             options.TokenHandlers.Clear();
             options.TokenHandlers.Add(CreateOpaqueTokenHandler());
         }
         else
         {
-            parameters.RequireSignedTokens = true;
-            parameters.ValidateIssuerSigningKey = true;
             parameters.ValidAlgorithms = _keysProvider.GetValidAlgorithms();
             parameters.TryAllIssuerSigningKeys = false;
 

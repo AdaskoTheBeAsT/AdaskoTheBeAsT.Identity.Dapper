@@ -233,6 +233,95 @@ public sealed class PostQuantumMlDsaTests
     }
 
     [Fact]
+    public async Task CustomSigningKeyPreservesCustomCryptoProviderForSigningAndValidationAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var secret = RandomNumberGenerator.GetBytes(32);
+        var trackingProvider = new TrackingHmacCryptoProvider();
+        var customKey = new SymmetricSecurityKey(secret)
+        {
+            KeyId = "custom-hsm-1",
+            CryptoProviderFactory = new CryptoProviderFactory { CustomCryptoProvider = trackingProvider },
+        };
+
+        var issuerOptions = new IdentityJwtOptions
+        {
+            Issuer = JwtTestHostHarness.DefaultIssuer,
+            TokenHashKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+        };
+        issuerOptions.Audiences.Add(JwtTestHostHarness.DefaultAudience);
+        issuerOptions.SigningKeys.Add(new CustomSigningKey
+        {
+            Kid = "custom-hsm-1",
+            Algorithm = JwtAlgorithmNames.HS256,
+            SecurityKey = customKey,
+            IsActiveSigningKey = true,
+        });
+
+        using var signer = new DefaultJwtSigningCredentialsProvider(MSOptions.Create(issuerOptions));
+        using var validator = new DefaultJwtValidationKeysProvider(MSOptions.Create<IdentityJwtValidationOptions>(issuerOptions));
+        var generator = new JwtTokenGenerator(MSOptions.Create(issuerOptions), signer, new AdjustableTimeProvider());
+
+        var issued = await generator.GenerateAccessTokenAsync(
+            new JwtTokenDescriptorContext("u-hsm", "s-hsm", ["pwd"], []),
+            ct);
+        trackingProvider.SignCount.Should().BeGreaterThan(0);
+
+        var handler = new JsonWebTokenHandler { MapInboundClaims = false };
+        var result = await handler.ValidateTokenAsync(
+            issued.AccessToken,
+            new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidIssuer = issuerOptions.Issuer,
+                ValidateAudience = true,
+                ValidAudiences = issuerOptions.Audiences.ToArray(),
+                ValidateLifetime = false,
+                RequireSignedTokens = true,
+                ValidateIssuerSigningKey = true,
+                ValidAlgorithms = validator.GetValidAlgorithms(),
+                IssuerSigningKeyResolver = (_, _, kid, _) => validator.ResolveValidationKeys(kid, JwtAlgorithmNames.HS256),
+            });
+        result.IsValid.Should().BeTrue();
+        trackingProvider.VerifyCount.Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public void CustomSigningKeyRejectsMismatchedKeyIdForDirectKeyAndKeyFactory()
+    {
+        var secret = RandomNumberGenerator.GetBytes(32);
+
+        var mismatchedDirect = new CustomSigningKey
+        {
+            Kid = "expected-kid",
+            Algorithm = JwtAlgorithmNames.HS256,
+            SecurityKey = new SymmetricSecurityKey(secret) { KeyId = "wrong-kid" },
+        };
+        Action directAct = () =>
+        {
+            using var materialized = mismatchedDirect.CreateSecurityKey(requirePrivateKey: false);
+        };
+        directAct.Should().ThrowExactly<InvalidOperationException>().WithMessage("*mismatched KeyId*");
+
+        using var trackedDisposable = new TrackingDisposable();
+        var mismatchedFactory = new CustomSigningKey
+        {
+            Kid = "expected-kid",
+            Algorithm = JwtAlgorithmNames.HS256,
+            KeyFactory = _ => new JwtMaterializedKey(
+                new SymmetricSecurityKey(secret) { KeyId = "wrong-kid" },
+                JwtAlgorithmNames.HS256,
+                trackedDisposable),
+        };
+        Action factoryAct = () =>
+        {
+            using var materialized = mismatchedFactory.CreateSecurityKey(requirePrivateKey: false);
+        };
+        factoryAct.Should().ThrowExactly<InvalidOperationException>().WithMessage("*mismatched KeyId*");
+        trackedDisposable.IsDisposed.Should().BeTrue();
+    }
+
+    [Fact]
     public void BindFromConfigurationMaterializesPolymorphicSigningKeysAndHashSettings()
     {
         Assert.SkipUnless(MLDsa.IsSupported, "OS cryptographic provider does not support ML-DSA.");
@@ -567,6 +656,51 @@ public sealed class PostQuantumMlDsaTests
 
             return [];
         }
+    }
+
+    private sealed class TrackingHmacCryptoProvider : ICryptoProvider
+    {
+        public int SignCount { get; private set; }
+
+        public int VerifyCount { get; private set; }
+
+        public bool IsSupportedAlgorithm(string algorithm, params object[] args) =>
+            string.Equals(algorithm, JwtAlgorithmNames.HS256, StringComparison.Ordinal) &&
+            args.Length > 0 &&
+            args[0] is SymmetricSecurityKey;
+
+#pragma warning disable IDISP005, IDISP007 // ICryptoProvider contract returns created providers and disposes them on Release
+        public object Create(string algorithm, params object[] args)
+        {
+            var key = (SecurityKey)args[0];
+            var willCreateSignatures = args.Length > 1 && args[1] is bool b && b;
+            if (willCreateSignatures)
+            {
+                SignCount++;
+            }
+            else
+            {
+                VerifyCount++;
+            }
+
+            return new SymmetricSignatureProvider(key, algorithm, willCreateSignatures);
+        }
+
+        public void Release(object cryptoInstance)
+        {
+            if (cryptoInstance is IDisposable disposable)
+            {
+                disposable.Dispose();
+            }
+        }
+#pragma warning restore IDISP005, IDISP007
+    }
+
+    private sealed class TrackingDisposable : IDisposable
+    {
+        public bool IsDisposed { get; private set; }
+
+        public void Dispose() => IsDisposed = true;
     }
 }
 

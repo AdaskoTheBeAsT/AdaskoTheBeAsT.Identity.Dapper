@@ -7,9 +7,11 @@ using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Cryptography;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.DependencyInjection;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Models;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Options;
+using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Revocation;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Test.Fakes;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Tokens;
 using AwesomeAssertions;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -228,6 +230,138 @@ public sealed class QuantumSafeHashingAndOpaqueAccessTokenTests
         time.Advance(TimeSpan.FromMinutes(2));
         (await memStore.PruneExpiredAsync(10, ct)).Should().Be(1);
         (await memStore.FindByHashAsync("m-exp", ct)).Should().BeNull();
+
+        // Updating an existing hash to a later expiry must not prune it at the stale earlier expiry.
+        var extended = record with { Id = Guid.NewGuid(), TokenHash = "m-ext", JwtId = "j-ext", ExpiresAtUtc = time.GetUtcNow().AddMinutes(1) };
+        await memStore.StoreAsync(extended, ct);
+        await memStore.StoreAsync(extended with { ExpiresAtUtc = time.GetUtcNow().AddMinutes(10) }, ct);
+        time.Advance(TimeSpan.FromMinutes(2));
+        (await memStore.PruneExpiredAsync(10, ct)).Should().Be(0);
+        (await memStore.FindByHashAsync("m-ext", ct)).Should().NotBeNull();
+    }
+
+    [Theory]
+    [InlineData(AccessTokenValidationMode.OpaqueOnly)]
+    [InlineData(AccessTokenValidationMode.JwtOrOpaque)]
+    public void OpaqueValidationModesRejectLegacyUseSecurityTokenValidators(AccessTokenValidationMode mode)
+    {
+        var time = new AdjustableTimeProvider();
+        var options = CreateOpaqueReadyOptions(TokenSecretHashAlgorithm.HmacSha256, new string('k', 32));
+        options.AccessTokenValidationMode = mode;
+        if (mode == AccessTokenValidationMode.JwtOrOpaque)
+        {
+            options.SigningKeys.Add(new HmacSigningKey
+            {
+                Kid = "hs-legacy-check",
+                Algorithm = HmacSigningAlgorithm.HS256,
+                SymmetricKey = new string('s', 32),
+            });
+        }
+
+        using var keysProvider = new DefaultJwtValidationKeysProvider(MSOptions.Create(options));
+        var hasher = new HmacTokenSecretHasher(options);
+        var store = new InMemoryOpaqueAccessTokenStore(time, MSOptions.Create(options));
+        var postConfigure = new JwtBearerValidationPostConfigureOptions(
+            MSOptions.Create(options),
+            keysProvider,
+            hasher,
+            store,
+            time);
+
+        var bearerOptions = new JwtBearerOptions { UseSecurityTokenValidators = true };
+        Action act = () => postConfigure.PostConfigure(options.AuthenticationScheme, bearerOptions);
+        act.Should().ThrowExactly<InvalidOperationException>().WithMessage("*UseSecurityTokenValidators*");
+    }
+
+    [Fact]
+    public async Task OpaqueIssuerWithPublicOnlyVerificationKeyStartsValidatesLegacyJwtAndRejectsAlgNoneAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var privatePem = ecdsa.ExportECPrivateKeyPem();
+        var publicPem = ecdsa.ExportSubjectPublicKeyInfoPem();
+
+        await using var harness = await JwtTestHostHarness.CreateAsync(
+            configureOptions: options =>
+            {
+                options.SigningKeys.Clear();
+                options.AccessTokenFormat = AccessTokenFormat.Opaque;
+                options.AccessTokenValidationMode = AccessTokenValidationMode.JwtOrOpaque;
+                options.SigningKeys.Add(new EcdsaSigningKey
+                {
+                    Kid = "legacy-pub-only",
+                    Algorithm = EcdsaSigningAlgorithm.ES256,
+                    Pem = publicPem,
+                    IsActiveSigningKey = true,
+                });
+            });
+
+        await harness.SeedUserAsync("pub-only-user", "Strong!Pass123");
+        var login = await LoginAsync(harness.Client, "pub-only-user", "Strong!Pass123", ct);
+        login.AccessToken.Should().StartWith("oat_");
+        (await SendBearerStatusAsync(harness.Client, login.AccessToken, ct)).Should().Be(HttpStatusCode.OK);
+
+        // Unsigned alg:none JWT with matching issuer/audience must be rejected.
+        var noneHeader = Base64UrlEncoder.Encode("""{"alg":"none","typ":"JWT"}""");
+        var nonePayload = Base64UrlEncoder.Encode(
+            $$"""{"iss":"{{JwtTestHostHarness.DefaultIssuer}}","aud":"{{JwtTestHostHarness.DefaultAudience}}","sub":"attacker","exp":4102444800}""");
+        (await SendBearerStatusAsync(harness.Client, $"{noneHeader}.{nonePayload}.", ct)).Should().Be(HttpStatusCode.Unauthorized);
+
+        // Existing ES256 JWT signed by the retired private key still validates in JwtOrOpaque mode.
+        var legacyIssuerOpts = new IdentityJwtOptions
+        {
+            Issuer = JwtTestHostHarness.DefaultIssuer,
+            TokenHashKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+        };
+        legacyIssuerOpts.Audiences.Add(JwtTestHostHarness.DefaultAudience);
+        legacyIssuerOpts.SigningKeys.Add(new EcdsaSigningKey
+        {
+            Kid = "legacy-pub-only",
+            Algorithm = EcdsaSigningAlgorithm.ES256,
+            Pem = privatePem,
+            IsActiveSigningKey = true,
+        });
+        using var legacySigner = new DefaultJwtSigningCredentialsProvider(MSOptions.Create(legacyIssuerOpts));
+        var legacyGenerator = new JwtTokenGenerator(MSOptions.Create(legacyIssuerOpts), legacySigner, harness.TimeProvider);
+        var legacyJwt = await legacyGenerator.GenerateAccessTokenAsync(
+            new JwtTokenDescriptorContext("legacy-u", "legacy-s", ["pwd"], []),
+            ct);
+        (await SendBearerStatusAsync(harness.Client, legacyJwt.AccessToken, ct)).Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task OpaqueAccessTokenHandlerHonorsCustomNameAndRoleClaimTypesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var harness = await JwtTestHostHarness.CreateAsync(
+            configureOptions: options =>
+            {
+                options.SigningKeys.Clear();
+                options.AccessTokenFormat = AccessTokenFormat.Opaque;
+            },
+            configureServices: services =>
+            {
+                services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, bearer =>
+                {
+                    bearer.TokenValidationParameters.NameClaimType = "preferred_username";
+                    bearer.TokenValidationParameters.RoleClaimType = "role";
+                });
+            },
+            configureApp: app =>
+            {
+                app.MapGet("/resource/admin-only", (ClaimsPrincipal user) => Results.Ok(new { user.Identity?.Name }))
+                    .RequireAuthorization(p => p.RequireRole("admin"));
+            });
+
+        var user = await harness.SeedUserAsync("role-user", "Strong!Pass123");
+        await harness.UserStore.AddClaimsAsync(user, [new Claim("preferred_username", "ada"), new Claim("role", "admin")], ct);
+
+        var login = await LoginAsync(harness.Client, "role-user", "Strong!Pass123", ct);
+        using var req = new HttpRequestMessage(HttpMethod.Get, "/resource/admin-only");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var resp = await harness.Client.SendAsync(req, ct);
+        resp.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await resp.Content.ReadAsStringAsync(ct)).Should().Contain("ada");
     }
 
     private static async Task<JwtLoginResponse> LoginAsync(

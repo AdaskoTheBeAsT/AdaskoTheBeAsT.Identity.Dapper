@@ -65,7 +65,12 @@ public sealed class MlDsaSigningKey : JwtSigningKey
                     $"JWT key '{Kid}' declares '{AlgorithmName}', but the supplied key material uses '{mlDsa.Algorithm.Name}'.");
             }
 
-            securityKey = new MlDsaSecurityKey(mlDsa) { KeyId = Kid };
+            // Use a key-scoped CryptoProviderFactory so IdentityModel does not cache disposed ML-DSA handles globally.
+            securityKey = new MlDsaSecurityKey(mlDsa)
+            {
+                KeyId = Kid,
+                CryptoProviderFactory = new CryptoProviderFactory(),
+            };
             if (requirePrivateKey && securityKey.PrivateKeyStatus != PrivateKeyStatus.Exists)
             {
                 throw new InvalidOperationException(

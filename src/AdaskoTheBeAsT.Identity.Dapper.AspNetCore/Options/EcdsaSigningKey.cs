@@ -66,7 +66,12 @@ public sealed class EcdsaSigningKey : JwtSigningKey
                 }
             }
 
-            var securityKey = new ECDsaSecurityKey(ecdsa) { KeyId = Kid };
+            // Use a key-scoped CryptoProviderFactory so IdentityModel does not cache disposed ECDsa handles globally.
+            var securityKey = new ECDsaSecurityKey(ecdsa)
+            {
+                KeyId = Kid,
+                CryptoProviderFactory = new CryptoProviderFactory(),
+            };
             return new JwtMaterializedKey(securityKey, AlgorithmName, ecdsa);
         }
         catch

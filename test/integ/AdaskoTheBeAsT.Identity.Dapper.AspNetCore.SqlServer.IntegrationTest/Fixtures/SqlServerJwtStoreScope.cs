@@ -6,6 +6,7 @@ using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Refresh;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Revocation;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.DependencyInjection;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.Hosting;
+using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Tokens;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -47,6 +48,7 @@ internal sealed class SqlServerJwtStoreScope : IDisposable, IAsyncDisposable
         RefreshStore = _provider.GetRequiredService<IRefreshTokenStore>();
         MfaStore = _provider.GetRequiredService<IMfaChallengeStore>();
         RevocationStore = _provider.GetRequiredService<ITokenRevocationStore>();
+        OpaqueAccessTokenStore = _provider.GetRequiredService<IOpaqueAccessTokenStore>();
         ClaimCatalogStore = _provider.GetRequiredService<IJwtClaimCatalogStore>();
         CleanupService = _provider.GetServices<IHostedService>().OfType<JwtStoreCleanupHostedService>().Single();
     }
@@ -58,6 +60,8 @@ internal sealed class SqlServerJwtStoreScope : IDisposable, IAsyncDisposable
     public IMfaChallengeStore MfaStore { get; }
 
     public ITokenRevocationStore RevocationStore { get; }
+
+    public IOpaqueAccessTokenStore OpaqueAccessTokenStore { get; }
 
     public IJwtClaimCatalogStore ClaimCatalogStore { get; }
 

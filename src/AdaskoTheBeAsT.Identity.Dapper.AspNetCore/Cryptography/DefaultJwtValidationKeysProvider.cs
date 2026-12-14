@@ -36,7 +36,6 @@ public sealed class DefaultJwtValidationKeysProvider : IJwtValidationKeysProvide
             throw new InvalidOperationException("At least one JwtSigningKey must be configured.");
         }
 
-        var cryptoProviderFactory = new CryptoProviderFactory();
         var entries = new List<JwtValidationKeyEntry>(descriptors.Count);
         var keys = new List<SecurityKey>(descriptors.Count);
         var algorithms = new HashSet<string>(StringComparer.Ordinal);
@@ -48,7 +47,6 @@ public sealed class DefaultJwtValidationKeysProvider : IJwtValidationKeysProvide
             {
                 var materialized = descriptor.CreateSecurityKey(requirePrivateKey: false);
                 _ownedResources.Add(materialized);
-                materialized.Key.CryptoProviderFactory = cryptoProviderFactory;
 
                 var entry = new JwtValidationKeyEntry(
                     descriptor.Kid,

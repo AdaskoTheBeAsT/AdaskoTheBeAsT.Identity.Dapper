@@ -77,7 +77,7 @@ To migrate from `ES256` to `ML-DSA-65` without downtime:
 
 ## Configuration binding, custom key providers, and JWKS
 
-- **`IConfiguration` binding:** Use `options.BindFromConfiguration(builder.Configuration.GetSection("IdentityJwt"))` to bind polymorphic `SigningKeys` entries based on their `"Algorithm"` value (`ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`, `ES256`, `ES384`, `ES512`, `RS256`, `RS384`, `RS512`, `PS256`, `PS384`, `PS512`, `HS256`, `HS384`, `HS512`).
+- **`IConfiguration` binding:** Use `options.BindFromConfiguration(builder.Configuration.GetSection("IdentityJwt"))` to bind polymorphic `SigningKeys` entries based on their `"Algorithm"` value (`ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`, `ES256`, `ES384`, `PS256`, `PS384`, `RS256`, `HS256`, `HS384`, `HS512`).
 - **Custom KMS/HSM providers:** Register `IJwtSigningCredentialsProvider` / `IJwtValidationKeysProvider` via `AddSigningCredentialsProvider<T>()` / `AddValidationKeysProvider<T>()` and set `options.UseCustomKeyProviders = true`, or supply a `CustomSigningKey` entry.
 - **Public JWKS:** Inject `IJwtJwksProvider` to build public RFC 9964 (`kty: "AKP"`) and classical (`EC`/`RSA`) JWK sets programmatically (private key parameters and symmetric `HS*` keys are never exported). To expose an HTTP endpoint, enable it on `MapIdentityJwtApi`:
 
