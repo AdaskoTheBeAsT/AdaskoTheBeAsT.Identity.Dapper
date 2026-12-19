@@ -1,5 +1,74 @@
 # Migration guide
 
+## Migrating from 5.x to 6.0.0
+
+Version `6.0.0` is a major release introducing post-quantum ML-DSA JWT signing (FIPS 204 / RFC 9964), a crypto-agile polymorphic signing-key architecture with per-`kid` algorithm binding, configurable HMAC-SHA2/SHA3 token hashing, and optional store-backed opaque access tokens.
+
+### 1. Replace `JwtSigningKeyDescriptor` and `JwtKeyAlgorithm`
+
+`JwtSigningKeyDescriptor` and the closed `JwtKeyAlgorithm` enum have been replaced by an open polymorphic `JwtSigningKey` hierarchy:
+
+| 5.x `JwtKeyAlgorithm` | 6.0.0 Key Type | 6.0.0 Algorithm Enum / Property |
+| --- | --- | --- |
+| `HS256`, `HS384`, `HS512` | `HmacSigningKey` | `HmacSigningAlgorithm.HS256` / `HS384` / `HS512` |
+| `PS256`, `PS384`, `RS256` | `RsaSigningKey` | `RsaSigningAlgorithm.PS256` / `PS384` / `RS256` |
+| `ES256`, `ES384` | `EcdsaSigningKey` | `EcdsaSigningAlgorithm.ES256` / `ES384` |
+| *(new — post-quantum)* | `MlDsaSigningKey` | `MlDsaSigningAlgorithm.MLDsa44` / `MLDsa65` / `MLDsa87` |
+| *(new — KMS/HSM/custom)* | `CustomSigningKey` | `Algorithm` string + `SecurityKey` / `KeyFactory` |
+
+Before (5.x):
+
+```csharp
+options.SigningKeys.Add(new JwtSigningKeyDescriptor
+{
+    Kid = "signing-1",
+    Algorithm = JwtKeyAlgorithm.ES256,
+    Pem = privatePem,
+    IsActiveSigningKey = true,
+});
+```
+
+After (6.0.0):
+
+```csharp
+options.SigningKeys.Add(new EcdsaSigningKey
+{
+    Kid = "signing-1",
+    Algorithm = EcdsaSigningAlgorithm.ES256,
+    Pem = privatePem,
+    IsActiveSigningKey = true,
+});
+```
+
+If you bind `IdentityJwtOptions` or `IdentityJwtValidationOptions` from `IConfiguration` (`appsettings.json`), switch from raw `section.Bind(options)` to `options.BindFromConfiguration(section)` so polymorphic `SigningKeys` entries are materialized by their `"Algorithm"` value.
+
+### 2. Custom `IJwtSigningCredentialsProvider` / `IJwtValidationKeysProvider`
+
+- `IJwtValidationKeysProvider` now includes `ResolveValidationKeys(string? kid, string? algorithm)` for strict per-`kid` algorithm binding during mixed-algorithm rotation.
+- When supplying custom signing/validation key providers (for example Azure Key Vault, AWS KMS, or HSM), set `options.UseCustomKeyProviders = true` and register your implementations via `AddSigningCredentialsProvider<T>()` / `AddValidationKeysProvider<T>()` so startup validation allows an empty `SigningKeys` list.
+
+### 3. `PreviousTokenHashKeys` and `IJwtTokenGenerator`
+
+- `PreviousTokenHashKeys` changed from `IDictionary<string, string>` to `IList<TokenHashKeyDescriptor>` so each retained historical key declares its `KeyId`, `Key`, and `Algorithm` (`TokenSecretHashAlgorithm`).
+- New hashes emit algorithm-versioned key IDs (`<alg-prefix>:<keyId>`, e.g., `hmac-sha256:default` or `hmac-sha3-256:k2`). Legacy 5.x bare key IDs (`default`) remain verifiable without re-hashing existing rows.
+- `IJwtTokenGenerator.GenerateAccessToken` is now asynchronous: `GenerateAccessTokenAsync(JwtTokenDescriptorContext, CancellationToken = default)`.
+
+### 4. Apply database schema updates before deploying 6.0.0
+
+- **SQL Server (required for all SQL Server JWT-store deployments, including JWT-only):**
+  1. **Create `[IdentityJwtOpaqueAccessTokens]`:** Revocation, refresh replay cascade, and `JwtStoreCleanupHostedService` call `IOpaqueAccessTokenStore` unconditionally, so omitting this table causes missing-object errors even when issuing JWTs. Running the updated `db/SqlServer/IdentityJwt/IdentityJwt.sql` or `SqlServerJwtSchemaHelper.BuildCreateSchemaAndTablesSql(...)` creates any missing tables (they are create-only `IF OBJECT_ID(...) IS NULL` scripts).
+  2. **Alter existing 5.x columns explicitly:** Create-only scripts do not modify already-existing tables. On existing databases, run explicit `ALTER TABLE` statements to widen `[TokenHash]`, `[ReplacedByTokenHash]`, and `[OtpCodeHash]` from `CHAR(64)` to `VARCHAR(128)` (dropping and recreating the clustered `IX_*_TokenHash` indexes on `IdentityJwtRefreshTokens` and `IdentityJwtMfaChallenges` around altering `[TokenHash]`) and `[HashKeyId]` from `NVARCHAR(64)` to `NVARCHAR(128)` to accommodate SHA-384/SHA-512/SHA3 digests and algorithm-versioned key IDs.
+- **PostgreSQL / SQLite / MySQL / Oracle (required for all relational JWT-store deployments):** Run the updated `db/<Provider>/IdentityJwt.sql` (or `<Provider>JwtSchemaHelper.EnsureSchemaAndTablesAsync`) to add the `<prefix>_access` table, its indexes, and the `'access'` lock row. Existing hash columns already use `VARCHAR(64)` SHA-256 row keys and JSON `payload`, so no existing column resize is needed.
+
+### 5. Adopting ML-DSA (post-quantum JWT signing)
+
+- ML-DSA requires an OS cryptographic provider that supports FIPS 204 (`MLDsa.IsSupported == true`): Windows 11 / Windows Server 2025 with PQC CNG support, or Linux with OpenSSL 3.5+. Startup fails fast with an explicit message if an `MlDsaSigningKey` is configured on an unsupported host.
+- Roll out without downtime:
+  1. Deploy the new `MlDsaSigningKey` (public key) to all resource APIs alongside the active classical `EcdsaSigningKey`/`RsaSigningKey` (each with a distinct `Kid`).
+  2. Switch `IsActiveSigningKey = true` to the `MlDsaSigningKey` on the issuer while retaining the classical verification key until all previously issued access tokens expire plus clock skew.
+  3. Remove the retired classical key.
+- Note that `ML-DSA-65` JWT signatures are ~4.4 KB Base64Url-encoded. Verify reverse-proxy header limits (`large_client_header_buffers`, Kestrel `MaxRequestHeadersTotalSize`, etc.), or switch to `AccessTokenFormat.Opaque` if header size is constrained.
+
 ## Migrating from 5.x to 5.2.0
 
 If you are still on 4.x, review the [4.x to 5.0.0 changes](#migrating-from-4x-to-500) before following these steps.
@@ -17,9 +86,9 @@ If you are still on 4.x, review the [4.x to 5.0.0 changes](#migrating-from-4x-to
 - If you deploy the example Web API, update any custom wiring for the move to built-in dependency injection. The form-encoded `POST /api/token` still accepts password and refresh grants. For MFA accounts, handle HTTP 400 `mfa_required` and submit the returned challenge token through `POST /auth/login/mfa`, or switch to the JSON `/auth/*` flow. Plan for users to sign in again rather than carrying over refresh tokens from the old in-memory issuer. See the [HTTP contract](docs/auth-api.md).
 - When replacing the new package's default in-memory stores with a distributed cache, supply a shared `IAtomicMfaChallengeCache` via `AddDistributedCacheStores<TUser, TMfaCache>()`. Refresh rotation also needs a shared refresh-token store across instances, or use a database provider for both.
 
-### Adopt SQLite profiles or folders only if needed
+### Adopt user profiles or private folders only if needed
 
-Install `AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Sqlite` and apply the [profile or folder migration](docs/user-data.md#set-up-sqlite) after the standard SQLite Identity user table exists. Enable `Foreign Keys=True` on all connections writing to that database, including connections that delete users. Register each feature separately, resolve the owner from the authenticated local account, and supply a resolver for each type of folder shortcut. The package does not add routes or put profile data into JWTs.
+Install the ASP.NET Core persistence package for your database (`Sqlite`, `PostgreSql`, `MySql`, `MySqlConnector`, `Oracle`, or `SqlServer`) and apply the [profile or folder migration](docs/user-data.md#providers-and-migrations) after the Identity user table exists. On SQLite, enable `Foreign Keys=True` on all connections writing to that database, including connections that delete users. Register each feature separately, resolve the owner from the authenticated local account, and supply a resolver for each type of folder shortcut. None of the provider packages add routes or put profile data into JWTs.
 
 ## Migrating from 4.x to 5.0.0
 

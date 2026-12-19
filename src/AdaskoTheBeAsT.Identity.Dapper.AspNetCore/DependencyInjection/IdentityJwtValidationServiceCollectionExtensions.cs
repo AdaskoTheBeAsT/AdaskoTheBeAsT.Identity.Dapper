@@ -3,6 +3,7 @@ using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Claims;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Cryptography;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Options;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Revocation;
+using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Tokens;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,7 +30,10 @@ public static class IdentityJwtValidationServiceCollectionExtensions
 
         services.AddMemoryCache();
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<ITokenSecretHasher, HmacTokenSecretHasher>();
         services.TryAddSingleton<IJwtValidationKeysProvider, DefaultJwtValidationKeysProvider>();
+        services.TryAddSingleton<IJwtJwksProvider, DefaultJwtJwksProvider>();
+        services.TryAddSingleton<IOpaqueAccessTokenStore, InMemoryOpaqueAccessTokenStore>();
         services.TryAddSingleton<ITokenRevocationStore, InMemoryTokenRevocationStore>();
         services.TryAddSingleton<IJwtClaimCatalogStore, InMemoryJwtClaimCatalogStore>();
         services.TryAddSingleton<IJwtClaimTransformationCache, JwtClaimTransformationCache>();
@@ -51,6 +55,35 @@ public static class IdentityJwtValidationServiceCollectionExtensions
         services.AddAuthorization();
 
         return new IdentityJwtValidationBuilder(services);
+    }
+
+    public static IIdentityJwtValidationBuilder AddValidationKeysProvider<TProvider>(
+        this IIdentityJwtValidationBuilder builder)
+        where TProvider : class, IJwtValidationKeysProvider
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.Services.Replace(ServiceDescriptor.Singleton<IJwtValidationKeysProvider, TProvider>());
+        builder.Services.AddOptions<IdentityJwtValidationOptions>()
+            .Configure(options => options.UseCustomKeyProviders = true);
+        return builder;
+    }
+
+    public static IIdentityJwtValidationBuilder AddOpaqueAccessTokenStore<TStore>(
+        this IIdentityJwtValidationBuilder builder)
+        where TStore : class, IOpaqueAccessTokenStore
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.Services.Replace(ServiceDescriptor.Singleton<IOpaqueAccessTokenStore, TStore>());
+        return builder;
+    }
+
+    public static IIdentityJwtValidationBuilder AddDistributedCacheOpaqueAccessTokenStore(
+        this IIdentityJwtValidationBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.Services.Replace(
+            ServiceDescriptor.Singleton<IOpaqueAccessTokenStore, DistributedCacheOpaqueAccessTokenStore>());
+        return builder;
     }
 
     public static IIdentityJwtValidationBuilder AddClaimKindTransformation(

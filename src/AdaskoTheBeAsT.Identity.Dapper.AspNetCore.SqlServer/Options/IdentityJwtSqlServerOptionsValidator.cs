@@ -49,6 +49,7 @@ public sealed class IdentityJwtSqlServerOptionsValidator : IValidateOptions<Iden
         CheckIdentifier(options.RefreshTokensTableName, nameof(options.RefreshTokensTableName), failures);
         CheckIdentifier(options.MfaChallengesTableName, nameof(options.MfaChallengesTableName), failures);
         CheckIdentifier(options.RevocationsTableName, nameof(options.RevocationsTableName), failures);
+        CheckIdentifier(options.OpaqueAccessTokensTableName, nameof(options.OpaqueAccessTokensTableName), failures);
         CheckIdentifier(options.ClaimKindsTableName, nameof(options.ClaimKindsTableName), failures);
         CheckIdentifier(options.ClaimsTableName, nameof(options.ClaimsTableName), failures);
         CheckIdentifier(options.UserClaimsTableName, nameof(options.UserClaimsTableName), failures);

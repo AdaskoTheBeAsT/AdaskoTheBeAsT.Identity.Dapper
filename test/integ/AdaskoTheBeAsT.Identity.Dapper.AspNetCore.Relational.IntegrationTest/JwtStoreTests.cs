@@ -3,6 +3,7 @@ using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Claims;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Mfa;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Refresh;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Revocation;
+using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Tokens;
 using AwesomeAssertions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,6 +40,7 @@ public sealed class JwtStoreTests
         await ExerciseRefreshAsync(issuer, secondIssuer, clock.GetUtcNow(), ct);
         await ExerciseMfaAsync(issuer, secondIssuer, clock.GetUtcNow(), ct);
         await ExerciseRevocationAsync(issuer, validator, clock, ct);
+        await ExerciseOpaqueAccessTokensAsync(issuer, validator, clock, ct);
         await ExerciseCatalogAsync(issuer, validator, database, ct);
     }
 
@@ -188,6 +190,51 @@ public sealed class JwtStoreTests
         (await store.PruneExpiredAsync(1, ct)).Should().Be(1);
         (await other.PruneExpiredAsync(1, ct)).Should().Be(1);
         (await store.PruneExpiredAsync(1, ct)).Should().Be(0);
+    }
+
+    private static async Task ExerciseOpaqueAccessTokensAsync(
+        IServiceProvider issuer,
+        IServiceProvider validator,
+        TestClock clock,
+        CancellationToken ct)
+    {
+        var store = issuer.GetRequiredService<IOpaqueAccessTokenStore>();
+        var other = validator.GetRequiredService<IOpaqueAccessTokenStore>();
+        var now = clock.GetUtcNow();
+        var record = new OpaqueAccessTokenRecord(
+            Guid.NewGuid(),
+            "opaque-hash-1",
+            "hs3-256:k1",
+            "jti-1",
+            "sess-1",
+            "user-1",
+            "test-issuer",
+            ["api"],
+            ["pwd"],
+            [new OpaqueAccessTokenClaim("sub", "user-1"), new OpaqueAccessTokenClaim("role", "admin")],
+            now,
+            now.AddMinutes(5));
+
+        await store.StoreAsync(record, ct);
+        var loaded = await other.FindByHashAsync(record.TokenHash, ct);
+        loaded.Should().NotBeNull();
+        loaded.JwtId.Should().Be("jti-1");
+        loaded.Claims.Should().HaveCount(2);
+
+        (await other.RevokeByJwtIdAsync("jti-1", now, "logout", ct)).Should().BeTrue();
+        ((await store.FindByHashAsync(record.TokenHash, ct))?.RevocationReason).Should().Be("logout");
+
+        await store.StoreAsync(record with { Id = Guid.NewGuid(), TokenHash = "opaque-hash-2", JwtId = "jti-2", SessionId = "sess-2" }, ct);
+        (await store.RevokeSessionAsync("sess-2", now, "session_logout", ct)).Should().Be(1);
+        ((await other.FindByHashAsync("opaque-hash-2", ct))?.RevocationReason).Should().Be("session_logout");
+
+        await store.StoreAsync(record with { Id = Guid.NewGuid(), TokenHash = "opaque-hash-3", JwtId = "jti-3", SessionId = "sess-3", UserId = "user-2" }, ct);
+        (await other.RevokeAllUserTokensAsync("user-2", now, "logout_all", ct)).Should().Be(1);
+        ((await store.FindByHashAsync("opaque-hash-3", ct))?.RevocationReason).Should().Be("logout_all");
+
+        await store.StoreAsync(record with { Id = Guid.NewGuid(), TokenHash = "opaque-expired", JwtId = "jti-exp", ExpiresAtUtc = now }, ct);
+        (await store.PruneExpiredAsync(10, ct)).Should().Be(1);
+        (await other.FindByHashAsync("opaque-expired", ct)).Should().BeNull();
     }
 
     private static async Task ExerciseCatalogAsync(

@@ -29,6 +29,15 @@ internal sealed class SyncValidationFromIssuerPostConfigureOptions : IPostConfig
         options.ClockSkew = source.ClockSkew;
         options.FailureMode = source.FailureMode;
         options.MapInboundClaims = source.MapInboundClaims;
+        options.UseCustomKeyProviders = source.UseCustomKeyProviders || options.UseCustomKeyProviders;
+        options.AccessTokenValidationMode = ResolveValidationMode(source);
+        options.OpaqueAccessTokenPrefix = source.OpaqueAccessTokenPrefix;
+        options.TokenHashAlgorithm = source.TokenHashAlgorithm;
+        options.TokenHashKey = source.TokenHashKey;
+        options.TokenHashKeyId = source.TokenHashKeyId;
+        options.AllowUnkeyedSha256InDevelopment = source.AllowUnkeyedSha256InDevelopment;
+        options.OpaqueTokenByteCount = source.OpaqueTokenByteCount;
+        options.InMemoryOpaqueAccessTokenCapacity = source.InMemoryOpaqueAccessTokenCapacity;
 
         options.Audiences.Clear();
         foreach (var audience in source.Audiences)
@@ -42,7 +51,25 @@ internal sealed class SyncValidationFromIssuerPostConfigureOptions : IPostConfig
             options.SigningKeys.Add(signingKey);
         }
 
+        options.PreviousTokenHashKeys.Clear();
+        foreach (var prevKey in source.PreviousTokenHashKeys)
+        {
+            options.PreviousTokenHashKeys.Add(prevKey);
+        }
+
         SyncClaimKinds(source.ClaimKinds, options.ClaimKinds);
+    }
+
+    private static AccessTokenValidationMode ResolveValidationMode(IdentityJwtOptions source)
+    {
+        if (source.AccessTokenValidationMode != AccessTokenValidationMode.Automatic)
+        {
+            return source.AccessTokenValidationMode;
+        }
+
+        return source.AccessTokenFormat == AccessTokenFormat.Opaque
+            ? AccessTokenValidationMode.OpaqueOnly
+            : AccessTokenValidationMode.JwtOnly;
     }
 
     private static void SyncClaimKinds(

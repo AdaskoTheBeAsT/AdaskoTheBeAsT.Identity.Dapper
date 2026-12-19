@@ -24,6 +24,7 @@ internal sealed class JwtSessionIssuer<TUser>
     private readonly ITokenSecretHasher _secretHasher;
     private readonly IRefreshTokenStore _refreshTokenStore;
     private readonly ITokenRevocationStore _revocationStore;
+    private readonly IOpaqueAccessTokenStore _opaqueAccessTokenStore;
     private readonly TimeProvider _timeProvider;
     private readonly IOptionsMonitor<IdentityJwtOptions> _optionsMonitor;
 
@@ -38,6 +39,7 @@ internal sealed class JwtSessionIssuer<TUser>
         ITokenSecretHasher secretHasher,
         IRefreshTokenStore refreshTokenStore,
         ITokenRevocationStore revocationStore,
+        IOpaqueAccessTokenStore opaqueAccessTokenStore,
         TimeProvider timeProvider,
         IOptionsMonitor<IdentityJwtOptions> optionsMonitor)
     {
@@ -47,6 +49,7 @@ internal sealed class JwtSessionIssuer<TUser>
         ArgumentNullException.ThrowIfNull(secretHasher);
         ArgumentNullException.ThrowIfNull(refreshTokenStore);
         ArgumentNullException.ThrowIfNull(revocationStore);
+        ArgumentNullException.ThrowIfNull(opaqueAccessTokenStore);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(optionsMonitor);
 
@@ -56,6 +59,7 @@ internal sealed class JwtSessionIssuer<TUser>
         _secretHasher = secretHasher;
         _refreshTokenStore = refreshTokenStore;
         _revocationStore = revocationStore;
+        _opaqueAccessTokenStore = opaqueAccessTokenStore;
         _timeProvider = timeProvider;
         _optionsMonitor = optionsMonitor;
     }
@@ -74,8 +78,11 @@ internal sealed class JwtSessionIssuer<TUser>
 
         var sessionId = Guid.NewGuid().ToString("N");
         var customClaims = await _claimsProvider.GetClaimsAsync(user, cancellationToken).ConfigureAwait(false);
-        var accessToken = _tokenGenerator.GenerateAccessToken(
-            new JwtTokenDescriptorContext(userId, sessionId, authenticationMethods, customClaims));
+        var accessToken = await _tokenGenerator
+            .GenerateAccessTokenAsync(
+                new JwtTokenDescriptorContext(userId, sessionId, authenticationMethods, customClaims),
+                cancellationToken)
+            .ConfigureAwait(false);
 
         var sessionExpiresAtUtc = nowUtc + options.AbsoluteSessionLifetime;
         var refreshExpiresAtUtc = nowUtc + options.RefreshTokenLifetime;
@@ -132,10 +139,17 @@ internal sealed class JwtSessionIssuer<TUser>
             .RevokeAllUserSessionsAsync(userId, nowUtc, reason, cancellationToken)
             .ConfigureAwait(false);
 
+        await _opaqueAccessTokenStore
+            .RevokeAllUserTokensAsync(userId, nowUtc, reason, cancellationToken)
+            .ConfigureAwait(false);
+
         var uniqueSessions = new HashSet<string>(sessionIds, StringComparer.Ordinal);
         if (!string.IsNullOrWhiteSpace(extraSessionId))
         {
             await _refreshTokenStore
+                .RevokeSessionAsync(extraSessionId, nowUtc, reason, cancellationToken)
+                .ConfigureAwait(false);
+            await _opaqueAccessTokenStore
                 .RevokeSessionAsync(extraSessionId, nowUtc, reason, cancellationToken)
                 .ConfigureAwait(false);
             uniqueSessions.Add(extraSessionId);
@@ -171,6 +185,9 @@ internal sealed class JwtSessionIssuer<TUser>
     {
         if (!string.IsNullOrWhiteSpace(extraJwtId))
         {
+            await _opaqueAccessTokenStore
+                .RevokeByJwtIdAsync(extraJwtId, nowUtc, reason, cancellationToken)
+                .ConfigureAwait(false);
             await _revocationStore.RevokeAsync(
                     new TokenRevocationEntry(
                         issuer,

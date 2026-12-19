@@ -81,10 +81,10 @@ internal sealed class JwtTestHostHarness : IAsyncDisposable
             options.Issuer = DefaultIssuer;
             options.Audiences.Add(DefaultAudience);
             options.TokenHashKey = tokenHashKey;
-            options.SigningKeys.Add(new JwtSigningKeyDescriptor
+            options.SigningKeys.Add(new EcdsaSigningKey
             {
                 Kid = "ec-primary",
-                Algorithm = JwtKeyAlgorithm.ES256,
+                Algorithm = EcdsaSigningAlgorithm.ES256,
                 Pem = privatePem,
                 IsActiveSigningKey = true,
             });

@@ -37,6 +37,8 @@ internal sealed class TestDatabase(
 {
     private const string GuidId = "f1c7e5cd-5162-4547-9550-ea22615d5190";
 
+    public string ConnectionString => connectionString;
+
     public string UserId => provider switch
     {
         "Oracle" or "PostgreSql" => GuidId,
@@ -144,10 +146,10 @@ internal sealed class TestDatabase(
         {
             options.Issuer = "issuer";
             options.Audiences.Add("test");
-            options.SigningKeys.Add(new JwtSigningKeyDescriptor
+            options.SigningKeys.Add(new HmacSigningKey
             {
                 Kid = "test",
-                Algorithm = JwtKeyAlgorithm.HS256,
+                Algorithm = HmacSigningAlgorithm.HS256,
                 SymmetricKey = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
             });
         }).AddClaimKindTransformation();

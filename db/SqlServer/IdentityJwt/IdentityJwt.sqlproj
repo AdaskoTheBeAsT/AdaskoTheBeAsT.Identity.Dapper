@@ -25,6 +25,7 @@
     <Build Include="dbo\Tables\IdentityJwtRefreshTokens.sql" />
     <Build Include="dbo\Tables\IdentityJwtMfaChallenges.sql" />
     <Build Include="dbo\Tables\IdentityJwtRevocations.sql" />
+    <Build Include="dbo\Tables\IdentityJwtOpaqueAccessTokens.sql" />
     <Build Include="dbo\Tables\AspNetClaimKinds.sql" />
     <Build Include="dbo\Tables\AspNetClaims.sql" />
     <None Include="IdentityJwt.sql" />

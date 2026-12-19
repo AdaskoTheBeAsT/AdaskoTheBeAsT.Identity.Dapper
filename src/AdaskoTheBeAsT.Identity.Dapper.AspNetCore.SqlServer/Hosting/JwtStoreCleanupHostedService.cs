@@ -5,6 +5,7 @@ using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Mfa;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Refresh;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Revocation;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.Options;
+using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Tokens;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -59,6 +60,12 @@ public sealed class JwtStoreCleanupHostedService : BackgroundService
         if (revocationStore != null)
         {
             await revocationStore.PruneExpiredAsync(batchSize, cancellationToken).ConfigureAwait(false);
+        }
+
+        var opaqueStore = _serviceProvider.GetService<IOpaqueAccessTokenStore>();
+        if (opaqueStore != null)
+        {
+            await opaqueStore.PruneExpiredAsync(batchSize, cancellationToken).ConfigureAwait(false);
         }
     }
 

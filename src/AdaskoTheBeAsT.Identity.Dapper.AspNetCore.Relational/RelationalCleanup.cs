@@ -33,6 +33,7 @@ internal sealed class RelationalCleanup(
                 }
 
                 await RelationalRows.PruneAsync(database, "revocations", options.CleanupBatchSize, stoppingToken).ConfigureAwait(false);
+                await RelationalRows.PruneAsync(database, "access", options.CleanupBatchSize, stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

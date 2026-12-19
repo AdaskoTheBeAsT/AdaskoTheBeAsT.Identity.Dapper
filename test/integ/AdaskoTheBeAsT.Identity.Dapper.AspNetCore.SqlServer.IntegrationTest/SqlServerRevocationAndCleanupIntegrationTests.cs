@@ -10,6 +10,7 @@ using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Refresh;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Revocation;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.DependencyInjection;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.IntegrationTest.Fixtures;
+using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Tokens;
 using AwesomeAssertions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -100,12 +101,23 @@ public sealed class SqlServerRevocationAndCleanupIntegrationTests(SqlServerJwtFi
             new TokenRevocationEntry("https://sql-integ.example.test", RevocationSubjectType.Jti, activeJti, now, now.AddMinutes(20)),
             ct);
 
+        var expiredOpaque = SqlHashHelper.Sha256Hex($"exp-oat-{Guid.NewGuid():N}");
+        var activeOpaque = SqlHashHelper.Sha256Hex($"act-oat-{Guid.NewGuid():N}");
+        await scope.OpaqueAccessTokenStore.StoreAsync(
+            new OpaqueAccessTokenRecord(Guid.NewGuid(), expiredOpaque, "hmac-sha256:v1", $"j-exp-{Guid.NewGuid():N}", "s-exp", "u1", "https://sql-integ.example.test", ["https://sql-api.example.test"], ["pwd"], [], now.AddMinutes(-20), now.AddMinutes(-1)),
+            ct);
+        await scope.OpaqueAccessTokenStore.StoreAsync(
+            new OpaqueAccessTokenRecord(Guid.NewGuid(), activeOpaque, "hmac-sha256:v1", $"j-act-{Guid.NewGuid():N}", "s-act", "u1", "https://sql-integ.example.test", ["https://sql-api.example.test"], ["pwd"], [], now, now.AddMinutes(20)),
+            ct);
+
         await scope.CleanupService.RunCleanupCycleAsync(ct);
 
         (await scope.RefreshStore.FindByHashAsync(expiredRefresh, ct)).Should().BeNull();
         (await scope.RefreshStore.FindByHashAsync(activeRefresh, ct)).Should().NotBeNull();
         (await scope.MfaStore.FindAsync(expiredMfa, now.AddHours(-1), ct)).Should().BeNull();
         (await scope.MfaStore.FindAsync(activeMfa, now, ct)).Should().NotBeNull();
+        (await scope.OpaqueAccessTokenStore.FindByHashAsync(expiredOpaque, ct)).Should().BeNull();
+        (await scope.OpaqueAccessTokenStore.FindByHashAsync(activeOpaque, ct)).Should().NotBeNull();
         (await scope.RevocationStore.IsRevokedAsync(new TokenRevocationCheckContext("https://sql-integ.example.test", activeJti, SessionId: null, UserId: null, now), ct))
             .Should().BeTrue();
     }
@@ -160,10 +172,10 @@ public sealed class SqlServerRevocationAndCleanupIntegrationTests(SqlServerJwtFi
                     jwt.Issuer = "https://sql-web.example.test";
                     jwt.Audiences.Add("https://sql-web-api.example.test");
                     jwt.TokenHashKey = Convert.ToBase64String(new byte[32]);
-                    jwt.SigningKeys.Add(new JwtSigningKeyDescriptor
+                    jwt.SigningKeys.Add(new HmacSigningKey
                     {
                         Kid = "web-hs256",
-                        Algorithm = JwtKeyAlgorithm.HS256,
+                        Algorithm = HmacSigningAlgorithm.HS256,
                         SymmetricKey = Convert.ToBase64String(new byte[32]),
                         IsActiveSigningKey = true,
                     });

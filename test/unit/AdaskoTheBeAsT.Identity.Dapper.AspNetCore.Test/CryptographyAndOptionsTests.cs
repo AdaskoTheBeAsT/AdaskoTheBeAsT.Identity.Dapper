@@ -27,12 +27,12 @@ public sealed class CryptographyAndOptionsTests
             TokenHashKeyId = "hk-v1",
             TokenHashKey = oldKey,
         };
-        var v1Hasher = new HmacTokenSecretHasher(MSOptions.Create(v1Options));
+        var v1Hasher = new HmacTokenSecretHasher(v1Options);
         var rawToken = v1Hasher.GenerateOpaqueToken();
         var v1Hashed = v1Hasher.HashToken(rawToken);
         var v1HashedAgain = v1Hasher.HashToken(rawToken);
 
-        v1Hashed.KeyId.Should().Be("hk-v1");
+        v1Hashed.KeyId.Should().Be("hmac-sha256:hk-v1");
         v1Hashed.HashHex.Should().Be(v1HashedAgain.HashHex);
         v1Hashed.HashHex.Should().HaveLength(64);
 
@@ -41,10 +41,11 @@ public sealed class CryptographyAndOptionsTests
             TokenHashKeyId = "hk-v2",
             TokenHashKey = activeKey,
         };
-        v2Options.PreviousTokenHashKeys["hk-v1"] = oldKey;
-        var v2Hasher = new HmacTokenSecretHasher(MSOptions.Create(v2Options));
+        v2Options.PreviousTokenHashKeys.Add(new TokenHashKeyDescriptor { KeyId = "hk-v1", Key = oldKey });
+        var v2Hasher = new HmacTokenSecretHasher(v2Options);
 
         v2Hasher.VerifyToken(rawToken, v1Hashed.HashHex, v1Hashed.KeyId).Should().BeTrue();
+        v2Hasher.VerifyToken(rawToken, v1Hashed.HashHex, "hk-v1").Should().BeTrue();
         v2Hasher.VerifyToken(rawToken + "tampered", v1Hashed.HashHex, v1Hashed.KeyId).Should().BeFalse();
         v2Hasher.VerifyToken(rawToken, v1Hashed.HashHex, "unknown-kid").Should().BeFalse();
         v2Hasher.ComputeCandidateTokenHashes(rawToken).Should().HaveCount(2);
@@ -58,7 +59,7 @@ public sealed class CryptographyAndOptionsTests
             TokenHashKeyId = "hk-otp",
             TokenHashKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
         };
-        var hasher = new HmacTokenSecretHasher(MSOptions.Create(options));
+        var hasher = new HmacTokenSecretHasher(options);
         var code = hasher.GenerateSixDigitCode();
 
         code.Should().HaveLength(6);
@@ -75,15 +76,15 @@ public sealed class CryptographyAndOptionsTests
     }
 
     [Theory]
-    [InlineData(JwtKeyAlgorithm.ES256)]
-    [InlineData(JwtKeyAlgorithm.ES384)]
-    [InlineData(JwtKeyAlgorithm.PS256)]
-    [InlineData(JwtKeyAlgorithm.PS384)]
-    [InlineData(JwtKeyAlgorithm.RS256)]
-    [InlineData(JwtKeyAlgorithm.HS256)]
-    [InlineData(JwtKeyAlgorithm.HS384)]
-    [InlineData(JwtKeyAlgorithm.HS512)]
-    public async Task SupportedAlgorithmsSignAndValidateAccessTokensAsync(JwtKeyAlgorithm algorithm)
+    [InlineData(JwtAlgorithmNames.ES256)]
+    [InlineData(JwtAlgorithmNames.ES384)]
+    [InlineData(JwtAlgorithmNames.PS256)]
+    [InlineData(JwtAlgorithmNames.PS384)]
+    [InlineData(JwtAlgorithmNames.RS256)]
+    [InlineData(JwtAlgorithmNames.HS256)]
+    [InlineData(JwtAlgorithmNames.HS384)]
+    [InlineData(JwtAlgorithmNames.HS512)]
+    public async Task SupportedAlgorithmsSignAndValidateAccessTokensAsync(string algorithm)
     {
         var descriptor = CreateKeyDescriptor("k-main", algorithm, canSign: true);
         var options = CreateValidIssuerOptions(descriptor);
@@ -93,15 +94,16 @@ public sealed class CryptographyAndOptionsTests
         using var validationProvider = new DefaultJwtValidationKeysProvider(MSOptions.Create(validationOptions));
         var generator = new JwtTokenGenerator(MSOptions.Create(options), signingProvider, new AdjustableTimeProvider());
 
-        var issued = generator.GenerateAccessToken(
+        var issued = await generator.GenerateAccessTokenAsync(
             new JwtTokenDescriptorContext(
                 "user-42",
                 "sess-99",
                 ["pwd", "mfa"],
-                [new Claim("tenant", "alpha")]));
+                [new Claim("tenant", "alpha")]),
+            TestContext.Current.CancellationToken);
 
         var handler = new JsonWebTokenHandler { MapInboundClaims = false };
-        handler.ReadJsonWebToken(issued.AccessToken).Alg.Should().Be(algorithm.ToString());
+        handler.ReadJsonWebToken(issued.AccessToken).Alg.Should().Be(algorithm);
         var result = await handler.ValidateTokenAsync(
             issued.AccessToken,
             BuildValidationParameters(validationOptions, validationProvider));
@@ -121,28 +123,28 @@ public sealed class CryptographyAndOptionsTests
         var newPublic = ecNew.ExportSubjectPublicKeyInfoPem();
         var time = new AdjustableTimeProvider();
 
-        var oldOptions = CreateValidIssuerOptions(new JwtSigningKeyDescriptor
+        var oldOptions = CreateValidIssuerOptions(new EcdsaSigningKey
         {
             Kid = "kid-2025",
-            Algorithm = JwtKeyAlgorithm.ES256,
+            Algorithm = EcdsaSigningAlgorithm.ES256,
             Pem = ecOld.ExportECPrivateKeyPem(),
             IsActiveSigningKey = true,
         });
         using var oldSigner = new DefaultJwtSigningCredentialsProvider(MSOptions.Create(oldOptions));
-        var legacyToken = new JwtTokenGenerator(MSOptions.Create(oldOptions), oldSigner, time)
-            .GenerateAccessToken(new JwtTokenDescriptorContext("u-1", "s-1", ["pwd"], []));
+        var legacyToken = await new JwtTokenGenerator(MSOptions.Create(oldOptions), oldSigner, time)
+            .GenerateAccessTokenAsync(new JwtTokenDescriptorContext("u-1", "s-1", ["pwd"], []), TestContext.Current.CancellationToken);
 
         var rotatedOptions = CreateValidIssuerOptions(
-            new JwtSigningKeyDescriptor { Kid = "kid-2025", Algorithm = JwtKeyAlgorithm.ES256, Pem = oldPublic, IsActiveSigningKey = false },
-            new JwtSigningKeyDescriptor { Kid = "kid-2026", Algorithm = JwtKeyAlgorithm.ES256, Pem = ecNew.ExportECPrivateKeyPem(), IsActiveSigningKey = true });
+            new EcdsaSigningKey { Kid = "kid-2025", Algorithm = EcdsaSigningAlgorithm.ES256, Pem = oldPublic, IsActiveSigningKey = false },
+            new EcdsaSigningKey { Kid = "kid-2026", Algorithm = EcdsaSigningAlgorithm.ES256, Pem = ecNew.ExportECPrivateKeyPem(), IsActiveSigningKey = true });
         using var newSigner = new DefaultJwtSigningCredentialsProvider(MSOptions.Create(rotatedOptions));
-        var freshToken = new JwtTokenGenerator(MSOptions.Create(rotatedOptions), newSigner, time)
-            .GenerateAccessToken(new JwtTokenDescriptorContext("u-1", "s-2", ["pwd"], []));
+        var freshToken = await new JwtTokenGenerator(MSOptions.Create(rotatedOptions), newSigner, time)
+            .GenerateAccessTokenAsync(new JwtTokenDescriptorContext("u-1", "s-2", ["pwd"], []), TestContext.Current.CancellationToken);
 
         var validatorOptions = CreateValidationOptionsFromIssuer(rotatedOptions);
         validatorOptions.SigningKeys.Clear();
-        validatorOptions.SigningKeys.Add(new JwtSigningKeyDescriptor { Kid = "kid-2025", Algorithm = JwtKeyAlgorithm.ES256, Pem = oldPublic, IsActiveSigningKey = false });
-        validatorOptions.SigningKeys.Add(new JwtSigningKeyDescriptor { Kid = "kid-2026", Algorithm = JwtKeyAlgorithm.ES256, Pem = newPublic, IsActiveSigningKey = false });
+        validatorOptions.SigningKeys.Add(new EcdsaSigningKey { Kid = "kid-2025", Algorithm = EcdsaSigningAlgorithm.ES256, Pem = oldPublic, IsActiveSigningKey = false });
+        validatorOptions.SigningKeys.Add(new EcdsaSigningKey { Kid = "kid-2026", Algorithm = EcdsaSigningAlgorithm.ES256, Pem = newPublic, IsActiveSigningKey = false });
         using var keysProvider = new DefaultJwtValidationKeysProvider(MSOptions.Create(validatorOptions));
         var parameters = BuildValidationParameters(validatorOptions, keysProvider);
         var handler = new JsonWebTokenHandler { MapInboundClaims = false };
@@ -158,10 +160,10 @@ public sealed class CryptographyAndOptionsTests
         var publicPem = rsa.ExportSubjectPublicKeyInfoPem();
         var validationOptions = new IdentityJwtValidationOptions { Issuer = "https://auth.example.test" };
         validationOptions.Audiences.Add("https://api.example.test");
-        validationOptions.SigningKeys.Add(new JwtSigningKeyDescriptor
+        validationOptions.SigningKeys.Add(new RsaSigningKey
         {
             Kid = "rsa-pub",
-            Algorithm = JwtKeyAlgorithm.RS256,
+            Algorithm = RsaSigningAlgorithm.RS256,
             Pem = publicPem,
             IsActiveSigningKey = false,
         });
@@ -193,31 +195,31 @@ public sealed class CryptographyAndOptionsTests
         var prodValidator = new IdentityJwtOptionsValidator(new HostingEnvironment { EnvironmentName = "Production" });
         prodValidator.Validate(name: null, new IdentityJwtOptions()).Failed.Should().BeTrue();
 
-        var unkeyedInProd = CreateValidIssuerOptions(CreateKeyDescriptor("k1", JwtKeyAlgorithm.ES256, canSign: true));
+        var unkeyedInProd = CreateValidIssuerOptions(CreateKeyDescriptor("k1", JwtAlgorithmNames.ES256, canSign: true));
         unkeyedInProd.TokenHashKey = null;
         unkeyedInProd.AllowUnkeyedSha256InDevelopment = true;
         prodValidator.Validate(name: null, unkeyedInProd).Failed.Should().BeTrue();
 
-        var weakHs = CreateValidIssuerOptions(new JwtSigningKeyDescriptor
+        var weakHs = CreateValidIssuerOptions(new HmacSigningKey
         {
             Kid = "weak",
-            Algorithm = JwtKeyAlgorithm.HS256,
+            Algorithm = HmacSigningAlgorithm.HS256,
             SymmetricKey = "too-short",
             IsActiveSigningKey = true,
         });
         prodValidator.Validate(name: null, weakHs).Failed.Should().BeTrue();
 
-        var insecureSetupUri = CreateValidIssuerOptions(CreateKeyDescriptor("k2", JwtKeyAlgorithm.ES256, canSign: true));
+        var insecureSetupUri = CreateValidIssuerOptions(CreateKeyDescriptor("k2", JwtAlgorithmNames.ES256, canSign: true));
         insecureSetupUri.Mfa.PublicSetupBaseUri = new Uri("http://portal.example.test/setup");
         prodValidator.Validate(name: null, insecureSetupUri).Failed.Should().BeTrue();
 
         var devValidator = new IdentityJwtOptionsValidator(new HostingEnvironment { EnvironmentName = "Development" });
-        var devUnkeyedWithOtp = CreateValidIssuerOptions(CreateKeyDescriptor("k-dev-otp", JwtKeyAlgorithm.ES256, canSign: true));
+        var devUnkeyedWithOtp = CreateValidIssuerOptions(CreateKeyDescriptor("k-dev-otp", JwtAlgorithmNames.ES256, canSign: true));
         devUnkeyedWithOtp.TokenHashKey = null;
         devUnkeyedWithOtp.AllowUnkeyedSha256InDevelopment = true;
         devValidator.Validate(name: null, devUnkeyedWithOtp).Failed.Should().BeTrue();
 
-        var devValid = CreateValidIssuerOptions(CreateKeyDescriptor("k-dev", JwtKeyAlgorithm.ES256, canSign: true));
+        var devValid = CreateValidIssuerOptions(CreateKeyDescriptor("k-dev", JwtAlgorithmNames.ES256, canSign: true));
         devValid.TokenHashKey = null;
         devValid.AllowUnkeyedSha256InDevelopment = true;
         devValid.Mfa.AllowEmailMfa = false;
@@ -233,49 +235,64 @@ public sealed class CryptographyAndOptionsTests
         Rfc6238TestHelper.ComputeTotp(rfcSecretBase32, vectorTime).Should().Be("287082");
     }
 
-    private static JwtSigningKeyDescriptor CreateKeyDescriptor(
+    private static JwtSigningKey CreateKeyDescriptor(
         string keyId,
-        JwtKeyAlgorithm algorithm,
+        string algorithm,
         bool canSign)
     {
         switch (algorithm)
         {
-            case JwtKeyAlgorithm.ES256:
+            case JwtAlgorithmNames.ES256:
             {
                 using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-                return new JwtSigningKeyDescriptor { Kid = keyId, Algorithm = algorithm, Pem = ecdsa.ExportECPrivateKeyPem(), IsActiveSigningKey = canSign };
+                return new EcdsaSigningKey { Kid = keyId, Algorithm = EcdsaSigningAlgorithm.ES256, Pem = ecdsa.ExportECPrivateKeyPem(), IsActiveSigningKey = canSign };
             }
 
-            case JwtKeyAlgorithm.ES384:
+            case JwtAlgorithmNames.ES384:
             {
                 using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
-                return new JwtSigningKeyDescriptor { Kid = keyId, Algorithm = algorithm, Pem = ecdsa.ExportECPrivateKeyPem(), IsActiveSigningKey = canSign };
+                return new EcdsaSigningKey { Kid = keyId, Algorithm = EcdsaSigningAlgorithm.ES384, Pem = ecdsa.ExportECPrivateKeyPem(), IsActiveSigningKey = canSign };
             }
 
-            case JwtKeyAlgorithm.PS256:
-            case JwtKeyAlgorithm.PS384:
-            case JwtKeyAlgorithm.RS256:
+            case JwtAlgorithmNames.PS256:
+            case JwtAlgorithmNames.PS384:
+            case JwtAlgorithmNames.RS256:
             {
                 using var rsa = RSA.Create(2048);
-                return new JwtSigningKeyDescriptor { Kid = keyId, Algorithm = algorithm, Pem = rsa.ExportRSAPrivateKeyPem(), IsActiveSigningKey = canSign };
+                var rsaAlg = algorithm switch
+                {
+                    JwtAlgorithmNames.PS256 => RsaSigningAlgorithm.PS256,
+                    JwtAlgorithmNames.PS384 => RsaSigningAlgorithm.PS384,
+                    _ => RsaSigningAlgorithm.RS256,
+                };
+                return new RsaSigningKey { Kid = keyId, Algorithm = rsaAlg, Pem = rsa.ExportRSAPrivateKeyPem(), IsActiveSigningKey = canSign };
             }
 
-            case JwtKeyAlgorithm.HS256:
-            case JwtKeyAlgorithm.HS384:
-            case JwtKeyAlgorithm.HS512:
-                return new JwtSigningKeyDescriptor
+            case JwtAlgorithmNames.HS256:
+            case JwtAlgorithmNames.HS384:
+            case JwtAlgorithmNames.HS512:
+            {
+                var hmacAlg = algorithm switch
+                {
+                    JwtAlgorithmNames.HS384 => HmacSigningAlgorithm.HS384,
+                    JwtAlgorithmNames.HS512 => HmacSigningAlgorithm.HS512,
+                    _ => HmacSigningAlgorithm.HS256,
+                };
+                return new HmacSigningKey
                 {
                     Kid = keyId,
-                    Algorithm = algorithm,
+                    Algorithm = hmacAlg,
                     SymmetricKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64)),
                     IsActiveSigningKey = canSign,
                 };
+            }
+
             default:
                 throw new ArgumentOutOfRangeException(nameof(algorithm));
         }
     }
 
-    private static IdentityJwtOptions CreateValidIssuerOptions(params JwtSigningKeyDescriptor[] keys)
+    private static IdentityJwtOptions CreateValidIssuerOptions(params JwtSigningKey[] keys)
     {
         var options = new IdentityJwtOptions
         {

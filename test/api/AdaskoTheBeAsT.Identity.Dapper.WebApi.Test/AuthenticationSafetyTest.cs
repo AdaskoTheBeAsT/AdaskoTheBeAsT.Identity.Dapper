@@ -319,10 +319,10 @@ public sealed class AuthenticationSafetyTest
             options.Audiences.Add("IdentityWebApi");
             options.TokenHashKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
             options.SigningKeys.Add(
-                new JwtSigningKeyDescriptor
+                new HmacSigningKey
                 {
                     Kid = "default",
-                    Algorithm = JwtKeyAlgorithm.HS256,
+                    Algorithm = HmacSigningAlgorithm.HS256,
                     SymmetricKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)),
                     IsActiveSigningKey = true,
                 });

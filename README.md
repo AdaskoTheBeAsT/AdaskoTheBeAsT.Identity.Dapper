@@ -4,22 +4,25 @@
 [![NuGet](https://img.shields.io/nuget/v/AdaskoTheBeAsT.Identity.Dapper.svg)](https://www.nuget.org/packages/AdaskoTheBeAsT.Identity.Dapper/)
 [![SDK](https://img.shields.io/badge/SDK-.NET%2011.0.100-512BD4.svg)](https://dotnet.microsoft.com/)
 [![Target](https://img.shields.io/badge/target-netstandard2.0%20%7C%20net10.0%20%7C%20net11.0-7f52ff.svg)](https://dotnet.microsoft.com/)
+[![Post-Quantum](https://img.shields.io/badge/post--quantum-ML--DSA%20FIPS%20204%20%7C%20HMAC--SHA3-0f766e.svg)](#-post-quantum-security)
 
-> Compile-time ASP.NET Core Identity stores, Minimal API JWT authentication, multi-factor authentication (MFA), refresh rotation, and token revocation for Dapper.
+> Compile-time ASP.NET Core Identity stores and **post-quantum-ready** Minimal API authentication for Dapper: NIST FIPS 204 / RFC 9964 **ML-DSA** JWT signing, quantum-safe **HMAC-SHA3** secret hashing, opaque reference access tokens, MFA, refresh rotation, and token revocation.
 >
-> If you like ASP.NET Core Identity but do not want EF Core in the store layer, this repository gives you source-generated Dapper stores and SQL for SQL Server, PostgreSQL, MySQL, Oracle, and SQLite, plus optional ASP.NET Core JWT + MFA packages for single-service and distributed microservice APIs.
+> If you like ASP.NET Core Identity but do not want EF Core in the store layer, this repository gives you source-generated Dapper stores and SQL for SQL Server, PostgreSQL, MySQL, Oracle, and SQLite, plus optional ASP.NET Core post-quantum JWT, opaque bearer token, and MFA packages built for single-service and distributed microservice APIs.
 
-**Start here:** [Use the Identity stores](#-quick-start) · [Add JWT and MFA](#jwt-authentication-mfa-and-authorization) · [Store profiles and folders](#user-profiles-and-private-folders) · [Upgrade to 5.2.0](MIGRATION.md#migrating-from-5x-to-520)
+**Start here:** [Post-quantum security](#-post-quantum-security) · [Use the Identity stores](#-quick-start) · [Add JWT and MFA](#jwt-authentication-mfa-and-authorization) · [Store profiles and folders](#user-profiles-and-private-folders) · [Upgrade to 6.0.0](MIGRATION.md#migrating-from-5x-to-600)
 
 ## ✨ Why developers like it
 
+- 🛡️ **Post-quantum security built in (`6.0.0`):** first-class **ML-DSA-44 / 65 / 87** (NIST FIPS 204 / IETF RFC 9964) JWT signing and verification, zero-downtime classical-to-PQC key rotation with strict per-`kid` algorithm binding, opt-in RFC 9964 (`kty: "AKP"`) JWKS, **HMAC-SHA3** token secret hashing, and store-backed opaque access tokens with zero asymmetric overhead on the wire
 - ⚡ Fast runtime path powered by Dapper
 - 🧠 Source-generated stores and provider-specific SQL instead of hand-written plumbing
 - 🧩 Works with `string`, `int`, `long`, and `Guid` keys
 - 🏗️ Supports custom Identity properties and custom column names
 - 🗄️ Covers SQL Server, PostgreSQL, MySQL, Oracle, and SQLite
 - 🎛️ Lets you skip normalized columns when you do not need them
-- 🔐 Reusable ASP.NET Core Minimal API JWT issuance, TOTP/Email/SMS/Recovery-Code MFA, session-family refresh rotation, and `jti`/`sid`/`sub` revocation (`net10.0` & `net11.0`)
+- 🔐 Reusable ASP.NET Core Minimal API JWT & opaque access token issuance, post-quantum ML-DSA (FIPS 204 / RFC 9964) signing with per-`kid` algorithm binding, opt-in JWKS, configurable HMAC-SHA2/SHA3 secret hashing, TOTP/Email/SMS/Recovery-Code MFA, session-family refresh rotation, and `jti`/`sid`/`sub` revocation (`net10.0` & `net11.0`)
+- 📁 Opt-in typed JSON user profiles (with optimistic concurrency and schema evolution) and private nested folders with access-checked entity shortcuts across all six database providers
 - 🧪 Backed by provider-specific unit, TestHost, and database integration tests
 
 ## 🗄️ Supported providers
@@ -175,8 +178,8 @@ This library generates store code and SQL access logic, but it does not create y
 
 Use the scripts in `db/`:
 
-- `db/SqlServer/` contains SSDT-style `.sqlproj` schema projects
-- `db/PostgreSQL/`, `db/MySql/`, `db/Oracle/`, and `db/SQLite/` contain SQL scripts
+- `db/SqlServer/` contains SSDT-style `.sqlproj` schema projects plus SQL scripts for JWT and user-data stores
+- `db/PostgreSQL/`, `db/MySql/`, `db/Oracle/`, and `db/SQLite/` contain SQL scripts for Identity, JWT, and user-data stores
 - scripts are available for `string`, `int`, `bigint`, and `Guid` keys
 - each provider includes normalized and `WithoutNormalized...` variants
 
@@ -216,6 +219,67 @@ User claim additions and removals use batches of at most 32 claims, reduced as n
 
 Null-aware materializers cache up to 64 schema plans per entity type and compile null setters once per plan. Changing a Dapper type map invalidates these plans. This bounds this library's plan cache, not Dapper's separate caches.
 
+## 🛡️ Post-quantum security
+
+Version `6.0.0` makes `AdaskoTheBeAsT.Identity.Dapper.AspNetCore` **post-quantum ready and crypto-agile by design**, giving you a practical, standards-based migration path off classical RSA and ECDSA signatures without waiting for breaking rewrites.
+
+| Capability | What it delivers | Standard / Details |
+| --- | --- | --- |
+| **Post-quantum JWT signing** | Native `ML-DSA-44`, `ML-DSA-65` (recommended default), and `ML-DSA-87` signing and verification via `MlDsaSigningKey` | NIST FIPS 204 · IETF RFC 9964 (`kty: "AKP"`) · .NET `MLDsa` |
+| **Flexible PQC key formats** | Load ML-DSA keys from PKCS#8/SPKI PEM, 32-byte raw seed/public key bytes (or Base64Url), RFC 9964 JWK (`Jwk` / `JwkJson`), or X.509 certificates | Fail-fast startup check when OS lacks `MLDsa.IsSupported` |
+| **Zero-downtime classical → PQC rotation** | Polymorphic `JwtSigningKey` hierarchy (`MlDsaSigningKey`, `EcdsaSigningKey`, `RsaSigningKey`, `HmacSigningKey`, `CustomSigningKey`) with strict per-`kid` algorithm binding | Blocks algorithm confusion & downgrade across mixed key sets |
+| **Opt-in PQC & classical JWKS** | Programmatic `IJwtJwksProvider` and opt-in `/.well-known/jwks.json` endpoint exporting public `AKP`, `EC`, and `RSA` keys (never private or `HS*` keys) | Filterable via `JwksKeyFilter`: `All`, `ClassicalOnly`, `PostQuantumOnly` |
+| **Quantum-safe token secret hashing** | Configurable `HMAC-SHA3-256` / `384` / `512` and `HMAC-SHA2-256` / `384` / `512` for refresh tokens, opaque access tokens, MFA challenges, and OTPs | Algorithm-versioned key IDs (`<alg>:<kid>`) + zero-downtime `PreviousTokenHashKeys` rotation + configurable `OpaqueTokenByteCount` |
+| **Opaque (reference) bearer tokens** | Store-backed opaque access tokens (`AccessTokenFormat.Opaque`) and mixed-mode validation (`JwtOrOpaque` / `OpaqueOnly`) | Zero asymmetric crypto on the HTTP wire, instant revocation, and compact headers when ~4.4 KB ML-DSA JWT signatures exceed proxy budgets |
+
+### Quick example: ML-DSA-65 issuer + HMAC-SHA3-256 + JWKS
+
+```csharp
+using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.DependencyInjection;
+using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Endpoints;
+using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Options;
+
+builder.Services.AddIdentityJwtApi<ApplicationUser>(options =>
+{
+    options.Issuer = "https://auth.example.com";
+    options.Audiences.Add("https://api.example.com");
+
+    // Quantum-resistant symmetric hashing for stored refresh/opaque/MFA secrets
+    options.TokenHashAlgorithm = TokenSecretHashAlgorithm.HmacSha3_256;
+    options.TokenHashKeyId = "k2";
+    options.TokenHashKey = builder.Configuration["Auth:TokenHashKey"];
+
+    // Active post-quantum ML-DSA-65 signing key (supports PEM, 32-byte seed, RFC 9964 JWK, or X.509 cert)
+    options.SigningKeys.Add(new MlDsaSigningKey
+    {
+        Kid = "pqc-2026-01",
+        Algorithm = MlDsaSigningAlgorithm.MLDsa65,
+        PrivateSeedBase64Url = builder.Configuration["Auth:MlDsa65SeedBase64Url"],
+        IsActiveSigningKey = true,
+    });
+
+    // Optional: keep a retiring classical key during rolling cutover (strictly bound to its kid + alg)
+    options.SigningKeys.Add(new EcdsaSigningKey
+    {
+        Kid = "es256-2025",
+        Algorithm = EcdsaSigningAlgorithm.ES256,
+        Pem = builder.Configuration["Auth:RetiringEs256PublicPem"],
+        IsActiveSigningKey = false,
+    });
+});
+
+// Expose opt-in RFC 9964 + classical JWKS alongside the auth endpoints:
+app.MapGroup("/api/auth").MapIdentityJwtApi<ApplicationUser>(endpoints =>
+{
+    endpoints.EnableJwksEndpoint = true;
+    endpoints.JwksKeyFilter = JwksKeyFilter.All; // or PostQuantumOnly / ClassicalOnly
+});
+```
+
+- **Host requirements for ML-DSA:** requires an OS cryptographic provider where `System.Security.Cryptography.MLDsa.IsSupported` is `true` (Windows 11 / Windows Server 2025 with PQC CNG support, or Linux with OpenSSL 3.5+). Startup fails fast with a clear diagnostic if ML-DSA is configured on an unsupported host.
+- **Need custom KMS/HSM or experimental hybrid algorithms?** Supply `CustomSigningKey` or register your own `IJwtSigningCredentialsProvider` / `IJwtValidationKeysProvider` (`UseCustomKeyProviders = true`).
+- **Deep dives:** [Post-quantum ML-DSA & rotation guide](docs/jwt-and-sessions.md#post-quantum-ml-dsa-signing-fips-204--rfc-9964) · [Quantum-safe hashing & opaque access tokens](docs/jwt-and-sessions.md#quantum-safe-token-hashing-and-entropy) · [ADR 0001: Why Composite ML-DSA & SLH-DSA are deferred to 6.x](docs/adr/0001-defer-composite-mldsa-and-slh-dsa.md)
+
 ## JWT authentication, MFA, and authorization
 
 Install `AdaskoTheBeAsT.Identity.Dapper.AspNetCore` (.NET 10 or .NET 11) to add a JWT issuer to any ASP.NET Core Identity store, or to validate tokens in a separate API without hosting Identity.
@@ -223,17 +287,44 @@ Install `AdaskoTheBeAsT.Identity.Dapper.AspNetCore` (.NET 10 or .NET 11) to add 
 | Feature | What you get | Guide |
 | --- | --- | --- |
 | JWT sign-in and sessions | Minimal API endpoints, rotating single-use refresh tokens, and logout for a token, session, or user | [JWT and sessions](docs/jwt-and-sessions.md) |
+| Post-quantum ML-DSA & JWKS | `ML-DSA-44` / `65` / `87` (FIPS 204 / RFC 9964), polymorphic `JwtSigningKey` rotation with per-`kid` algorithm binding, custom providers, and opt-in JWKS | [ML-DSA & JWKS](docs/jwt-and-sessions.md#post-quantum-ml-dsa-signing-fips-204--rfc-9964) · [ADR 0001](docs/adr/0001-defer-composite-mldsa-and-slh-dsa.md) |
+| Opaque tokens & secret hashing | Store-backed opaque (reference) bearer access tokens (`Jwt`, `Opaque`, `JwtOrOpaque`), configurable HMAC-SHA2/SHA3 token hashing, and configurable opaque entropy | [Opaque access tokens](docs/jwt-and-sessions.md#opaque-reference-access-tokens) |
 | Multi-factor authentication | Authenticator TOTP, optional QR SVGs, email/SMS OTP, recovery codes, and one-time setup links | [MFA](docs/mfa.md) |
 | Step-up authorization | Require a validated token with MFA assurance for sensitive endpoints | [MFA policies](docs/mfa.md#require-mfa-for-a-sensitive-api-operation) |
 | Resource APIs | Validate issuer tokens using public keys and a shared revocation store | [Resource API setup](docs/jwt-and-sessions.md#validate-in-a-separate-resource-api) |
 | Claim catalogs | Keep frontend hints in tokens and add API permissions and data scopes on the server | [Claim catalogs](docs/claim-catalog.md) |
-| JWT persistence | Shared database state for SQL Server, PostgreSQL, SQLite, Oracle, and both MySQL drivers | [Packages, schemas, and registration](docs/jwt-persistence.md) |
+| JWT persistence | Shared database state (refresh, MFA, revocation, and opaque access tokens) for SQL Server, PostgreSQL, SQLite, Oracle, and both MySQL drivers | [Packages, schemas, and registration](docs/jwt-persistence.md) |
 
 For payloads and error responses, see the [HTTP endpoint reference](docs/auth-api.md). For browser token storage, refresh races, and redirects, see [browser integration](docs/browser-integration.md).
 
 ## User profiles and private folders
 
-The SQLite ASP.NET Core package adds two independent, opt-in stores. Store a typed profile as versioned JSON with optimistic concurrency, or let users organize shortcuts to app entities in private nested folders. Neither feature changes the Identity store, adds JWT claims, or maps HTTP endpoints. See [user profiles and private folders](docs/user-data.md) for schema setup and access checks.
+All six ASP.NET Core persistence packages include two independent, opt-in stores: `IUserProfileStore<TKey, TProfile>` for versioned JSON profiles with optimistic concurrency, and `IUserFolderStore<TKey>` for private nested folders with access-checked shortcuts to app entities. Neither feature changes the Identity store, adds JWT claims, or maps HTTP endpoints.
+
+| Provider | NuGet package | Registration methods | Schema helper |
+| --- | --- | --- | --- |
+| SQL Server | `AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer` | `AddSqlServerUserProfiles`, `AddSqlServerUserFolders` | `SqlServerUserDataSchema` |
+| PostgreSQL | `AdaskoTheBeAsT.Identity.Dapper.AspNetCore.PostgreSql` | `AddPostgreSqlUserProfiles`, `AddPostgreSqlUserFolders` | `PostgreSqlUserDataSchema` |
+| MySQL (`MySql.Data`) | `AdaskoTheBeAsT.Identity.Dapper.AspNetCore.MySql` | `AddMySqlUserProfiles`, `AddMySqlUserFolders` | `MySqlUserDataSchema` |
+| MySQL (`MySqlConnector`) | `AdaskoTheBeAsT.Identity.Dapper.AspNetCore.MySqlConnector` | `AddMySqlConnectorUserProfiles`, `AddMySqlConnectorUserFolders` | `MySqlConnectorUserDataSchema` |
+| Oracle | `AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Oracle` | `AddOracleUserProfiles`, `AddOracleUserFolders` | `OracleUserDataSchema` |
+| SQLite | `AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Sqlite` | `AddSqliteUserProfiles`, `AddSqliteUserFolders` | `SqliteUserDataSchema` |
+
+Each provider package bundles `IdentityUserProfiles.sql` and `IdentityUserFolders.sql` under `sql/` (default `Guid` keys) and supports `Guid`, `string`, `int`, and `long` keys via `UserDataKeyType` plus custom schema/table/column overrides via `UserDataStoreOptions`.
+
+```csharp
+// Apply schema during deployment (or run the provider's SQL scripts under db/):
+await PostgreSqlUserDataSchema.ApplyProfilesAsync<Guid>(connection);
+await PostgreSqlUserDataSchema.ApplyFoldersAsync<Guid>(connection);
+
+// Register stores using your existing IIdentityDbConnectionProvider<TConnection>:
+builder.Services.AddPostgreSqlUserProfiles<Guid, AppProfile>(
+    profile => !string.IsNullOrWhiteSpace(profile.DisplayName));
+builder.Services.AddPostgreSqlUserFolders<Guid>();
+builder.Services.AddScoped<IFolderEntityResolver<Guid>, ProjectFolderResolver>();
+```
+
+See [user profiles and private folders](docs/user-data.md) for migration scripts, database-specific notes (native JSON storage on every engine, foreign keys, cascading user deletes, per-owner serialization, and case-sensitive shortcuts), and access checks.
 
 ## Run the Angular or React sample
 
@@ -252,9 +343,9 @@ The [sample walkthrough](samples/JwtSpa/README.md) starts a real ASP.NET Core is
 - [`samples/OracleConsoleApp/PrepareOracleDb.txt`](https://github.com/AdaskoTheBeAsT/AdaskoTheBeAsT.Identity.Dapper/blob/main/samples/OracleConsoleApp/PrepareOracleDb.txt) — Oracle prep notes
 - [`db/`](https://github.com/AdaskoTheBeAsT/AdaskoTheBeAsT.Identity.Dapper/tree/main/db) — provider schema scripts and SQL Server schema projects
 
-## Upgrading to 5.2.0
+## Upgrading to 6.0.0
 
-Upgrade the core runtime and provider package together and rebuild to regenerate the stores. Existing Identity tables do not need a schema migration for 5.2.0 unless you opt into additional persistence. Review the [5.2.0 migration steps](MIGRATION.md#migrating-from-5x-to-520) for compiler, Oracle, and example API changes, or start with the [4.x migration](MIGRATION.md#migrating-from-4x-to-500) if you are upgrading from 4.x. See the [changelog](CHANGELOG.md) for release details.
+Upgrade the core runtime, provider packages, and ASP.NET Core JWT packages together and rebuild to regenerate the stores. Existing Identity tables do not need a schema migration for 6.0.0. Applications using `AdaskoTheBeAsT.Identity.Dapper.AspNetCore` have breaking changes: migrate `JwtSigningKeyDescriptor` / `JwtKeyAlgorithm` to the polymorphic `JwtSigningKey` hierarchy (`MlDsaSigningKey`, `EcdsaSigningKey`, `RsaSigningKey`, `HmacSigningKey`, `CustomSigningKey`), and apply the JWT persistence schema updates required for all database-backed JWT deployments (create `IdentityJwtOpaqueAccessTokens` / `<prefix>_access` even for JWT-only apps, and explicitly `ALTER TABLE` existing SQL Server 5.x hash and key-ID columns). Review the [6.0.0 migration guide](MIGRATION.md#migrating-from-5x-to-600), the [5.2.0 migration steps](MIGRATION.md#migrating-from-5x-to-520), or the [4.x migration](MIGRATION.md#migrating-from-4x-to-500). See the [changelog](CHANGELOG.md) for full release details.
 
 ### Example API notes and limitations
 
@@ -288,7 +379,7 @@ Generator tests compile `string`, `int`, `long`, and GUID keys, both normalized-
 ### Prerequisites
 
 - .NET 11 SDK (`11.0.100` or later), plus the .NET 10 targeting pack and runtime for `net10.0` checks. `global.json` selects the test runner, not an SDK version.
-- Docker Desktop / Docker Engine (or Windows SQL Server LocalDB for SQL Server JWT store integration tests)
+- Docker Desktop / Docker Engine (or Windows SQL Server LocalDB for SQL Server JWT and user-data store integration tests)
 - PowerShell 7+ for `clean.ps1` and `eng/package-smoke.ps1`
 - Visual Studio + SSDT if you need to edit SQL Server `.sqlproj` database projects
 
@@ -349,27 +440,34 @@ pwsh ./eng/package-smoke.ps1
 pwsh ./clean.ps1
 ```
 
-The relational integration project runs the SQLite JWT and user-data tests and verifies JWT migration scripts by default. Set `IDENTITY_JWT_TEST_CONTAINERS=1` with a Linux Docker engine to also run PostgreSQL, Oracle, and both MySQL driver JWT integration tests:
+The relational integration project runs the SQLite JWT and user-data tests and verifies JWT and user-data migration scripts by default. Set `IDENTITY_JWT_TEST_CONTAINERS=1` with a Linux Docker engine to also run PostgreSQL, Oracle, and both MySQL driver JWT and user-data integration tests:
 
 ```bash
 IDENTITY_JWT_TEST_CONTAINERS=1 dotnet test --project test/integ/AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Relational.IntegrationTest/AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Relational.IntegrationTest.csproj
+
+# SQL Server JWT and user-data integration tests (uses Docker or LocalDB)
+dotnet test --project test/integ/AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.IntegrationTest/AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.IntegrationTest.csproj
 ```
 
 ## 🧭 Repository map
 
 ```text
 src/
-  AdaskoTheBeAsT.Identity.Dapper/                      shared runtime abstractions and base store types
-  AdaskoTheBeAsT.Identity.Dapper.SqlServer/            SQL Server source generator package
-  AdaskoTheBeAsT.Identity.Dapper.PostgreSql/           PostgreSQL source generator package
-  AdaskoTheBeAsT.Identity.Dapper.MySql/                MySQL generator for MySql.Data
-  AdaskoTheBeAsT.Identity.Dapper.MySqlConnector/       MySQL generator for MySqlConnector
-  AdaskoTheBeAsT.Identity.Dapper.Oracle/               Oracle source generator package
-  AdaskoTheBeAsT.Identity.Dapper.Sqlite/               SQLite source generator package
-  AdaskoTheBeAsT.Identity.Dapper.AspNetCore/           ASP.NET Core Minimal API JWT, MFA, refresh & revocation package
-  AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer/ SQL Server Dapper stores for JWT refresh, MFA & revocation
-  AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Sqlite/    SQLite JWT persistence, user profiles, and private folders
-  AdaskoTheBeAsT.Identity.Dapper.WebApi/               runnable example app
+  AdaskoTheBeAsT.Identity.Dapper/                           shared runtime abstractions and base store types
+  AdaskoTheBeAsT.Identity.Dapper.SqlServer/                 SQL Server source generator package
+  AdaskoTheBeAsT.Identity.Dapper.PostgreSql/                PostgreSQL source generator package
+  AdaskoTheBeAsT.Identity.Dapper.MySql/                     MySQL generator for MySql.Data
+  AdaskoTheBeAsT.Identity.Dapper.MySqlConnector/            MySQL generator for MySqlConnector
+  AdaskoTheBeAsT.Identity.Dapper.Oracle/                    Oracle source generator package
+  AdaskoTheBeAsT.Identity.Dapper.Sqlite/                    SQLite source generator package
+  AdaskoTheBeAsT.Identity.Dapper.AspNetCore/                ASP.NET Core Minimal API JWT, MFA, refresh, revocation & user-data abstractions
+  AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer/      SQL Server JWT persistence, user profiles, and private folders
+  AdaskoTheBeAsT.Identity.Dapper.AspNetCore.PostgreSql/     PostgreSQL JWT persistence, user profiles, and private folders
+  AdaskoTheBeAsT.Identity.Dapper.AspNetCore.MySql/          MySQL (MySql.Data) JWT persistence, user profiles, and private folders
+  AdaskoTheBeAsT.Identity.Dapper.AspNetCore.MySqlConnector/ MySQL (MySqlConnector) JWT persistence, user profiles, and private folders
+  AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Oracle/         Oracle JWT persistence, user profiles, and private folders
+  AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Sqlite/         SQLite JWT persistence, user profiles, and private folders
+  AdaskoTheBeAsT.Identity.Dapper.WebApi/                    runnable example app
 
 db/        schema scripts and SQL Server schema projects (including db/SqlServer/IdentityJwt)
 eng/       packaging and external NuGet consumer smoke test scripts
