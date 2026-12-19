@@ -6,7 +6,7 @@ namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Oracle.UserData;
 
 public static class OracleUserDataSchema
 {
-    private static readonly SqlDialect Dialect = new(
+    private static readonly SqlDialect OracleDialect = new(
         SqlEngine.Oracle,
         configureCommand: command => ((OracleCommand)command).BindByName = true,
         configurePayload: parameter => ((OracleParameter)parameter).OracleDbType = OracleDbType.Json);
@@ -14,50 +14,40 @@ public static class OracleUserDataSchema
     public static IReadOnlyList<string> BuildProfilesStatements(
         UserDataKeyType keyType = UserDataKeyType.Guid,
         UserDataStoreOptions? options = null) =>
-        RelationalUserDataSchema.BuildProfilesStatements(Dialect, keyType, options);
+        RelationalUserDataSchema.BuildProfilesStatements(OracleDialect, keyType, options);
 
     public static IReadOnlyList<string> BuildFoldersStatements(
         UserDataKeyType keyType = UserDataKeyType.Guid,
         UserDataStoreOptions? options = null) =>
-        RelationalUserDataSchema.BuildFoldersStatements(Dialect, keyType, options);
+        RelationalUserDataSchema.BuildFoldersStatements(OracleDialect, keyType, options);
 
     public static Task ApplyProfilesAsync<TKey>(
         OracleConnection connection,
         UserDataStoreOptions? options = null,
         CancellationToken cancellationToken = default)
         where TKey : notnull =>
-        ApplyProfilesAsync(connection, RelationalUserDataConfig.ResolveKeyType<TKey>(), options, cancellationToken);
+        RelationalUserDataSchema.ApplyProfilesAsync<TKey>(connection, OracleDialect, options, cancellationToken: cancellationToken);
 
     public static Task ApplyProfilesAsync(
         OracleConnection connection,
         UserDataKeyType keyType = UserDataKeyType.Guid,
         UserDataStoreOptions? options = null,
         CancellationToken cancellationToken = default) =>
-        RelationalUserDataSchema.ApplyAsync(
-            connection,
-            Dialect,
-            BuildProfilesStatements(keyType, options),
-            beginTransaction: null,
-            cancellationToken);
+        RelationalUserDataSchema.ApplyProfilesAsync(connection, OracleDialect, keyType, options, cancellationToken: cancellationToken);
 
     public static Task ApplyFoldersAsync<TKey>(
         OracleConnection connection,
         UserDataStoreOptions? options = null,
         CancellationToken cancellationToken = default)
         where TKey : notnull =>
-        ApplyFoldersAsync(connection, RelationalUserDataConfig.ResolveKeyType<TKey>(), options, cancellationToken);
+        RelationalUserDataSchema.ApplyFoldersAsync<TKey>(connection, OracleDialect, options, cancellationToken: cancellationToken);
 
     public static Task ApplyFoldersAsync(
         OracleConnection connection,
         UserDataKeyType keyType = UserDataKeyType.Guid,
         UserDataStoreOptions? options = null,
         CancellationToken cancellationToken = default) =>
-        RelationalUserDataSchema.ApplyAsync(
-            connection,
-            Dialect,
-            BuildFoldersStatements(keyType, options),
-            beginTransaction: null,
-            cancellationToken);
+        RelationalUserDataSchema.ApplyFoldersAsync(connection, OracleDialect, keyType, options, cancellationToken: cancellationToken);
 
-    internal static SqlDialect GetDialect() => Dialect;
+    internal static SqlDialect GetDialect() => OracleDialect;
 }

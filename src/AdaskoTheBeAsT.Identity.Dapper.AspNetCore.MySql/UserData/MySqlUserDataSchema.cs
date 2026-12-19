@@ -1,60 +1,50 @@
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Relational;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.UserData;
-using MySql.Data.MySqlClient;
+using MySqlDataConnection = MySql.Data.MySqlClient.MySqlConnection;
 
 namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.MySql.UserData;
 
 public static class MySqlUserDataSchema
 {
-    private static readonly SqlDialect Dialect = new(SqlEngine.MySql);
+    private static readonly SqlDialect MySqlDialect = new(SqlEngine.MySql);
 
     public static IReadOnlyList<string> BuildProfilesStatements(
         UserDataKeyType keyType = UserDataKeyType.Guid,
         UserDataStoreOptions? options = null) =>
-        RelationalUserDataSchema.BuildProfilesStatements(Dialect, keyType, options);
+        RelationalUserDataSchema.BuildProfilesStatements(MySqlDialect, keyType, options);
 
     public static IReadOnlyList<string> BuildFoldersStatements(
         UserDataKeyType keyType = UserDataKeyType.Guid,
         UserDataStoreOptions? options = null) =>
-        RelationalUserDataSchema.BuildFoldersStatements(Dialect, keyType, options);
+        RelationalUserDataSchema.BuildFoldersStatements(MySqlDialect, keyType, options);
 
     public static Task ApplyProfilesAsync<TKey>(
-        MySqlConnection connection,
+        MySqlDataConnection connection,
         UserDataStoreOptions? options = null,
         CancellationToken cancellationToken = default)
         where TKey : notnull =>
-        ApplyProfilesAsync(connection, RelationalUserDataConfig.ResolveKeyType<TKey>(), options, cancellationToken);
+        RelationalUserDataSchema.ApplyProfilesAsync<TKey>(connection, MySqlDialect, options, cancellationToken: cancellationToken);
 
     public static Task ApplyProfilesAsync(
-        MySqlConnection connection,
+        MySqlDataConnection connection,
         UserDataKeyType keyType = UserDataKeyType.Guid,
         UserDataStoreOptions? options = null,
         CancellationToken cancellationToken = default) =>
-        RelationalUserDataSchema.ApplyAsync(
-            connection,
-            Dialect,
-            BuildProfilesStatements(keyType, options),
-            beginTransaction: null,
-            cancellationToken);
+        RelationalUserDataSchema.ApplyProfilesAsync(connection, MySqlDialect, keyType, options, cancellationToken: cancellationToken);
 
     public static Task ApplyFoldersAsync<TKey>(
-        MySqlConnection connection,
+        MySqlDataConnection connection,
         UserDataStoreOptions? options = null,
         CancellationToken cancellationToken = default)
         where TKey : notnull =>
-        ApplyFoldersAsync(connection, RelationalUserDataConfig.ResolveKeyType<TKey>(), options, cancellationToken);
+        RelationalUserDataSchema.ApplyFoldersAsync<TKey>(connection, MySqlDialect, options, cancellationToken: cancellationToken);
 
     public static Task ApplyFoldersAsync(
-        MySqlConnection connection,
+        MySqlDataConnection connection,
         UserDataKeyType keyType = UserDataKeyType.Guid,
         UserDataStoreOptions? options = null,
         CancellationToken cancellationToken = default) =>
-        RelationalUserDataSchema.ApplyAsync(
-            connection,
-            Dialect,
-            BuildFoldersStatements(keyType, options),
-            beginTransaction: null,
-            cancellationToken);
+        RelationalUserDataSchema.ApplyFoldersAsync(connection, MySqlDialect, keyType, options, cancellationToken: cancellationToken);
 
-    internal static SqlDialect GetDialect() => Dialect;
+    internal static SqlDialect GetDialect() => MySqlDialect;
 }

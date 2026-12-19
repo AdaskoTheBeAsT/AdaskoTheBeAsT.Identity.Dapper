@@ -7,13 +7,13 @@ namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Sqlite.UserData;
 
 public static class SqliteUserDataSchema
 {
-    private static readonly SqlDialect Dialect = new(SqlEngine.Sqlite);
+    private static readonly SqlDialect SqliteDialect = new(SqlEngine.Sqlite);
 
     public static IReadOnlyList<string> BuildProfilesStatements(UserDataStoreOptions? options = null) =>
-        RelationalUserDataSchema.BuildProfilesStatements(Dialect, UserDataKeyType.Guid, options);
+        RelationalUserDataSchema.BuildProfilesStatements(SqliteDialect, UserDataKeyType.Guid, options);
 
     public static IReadOnlyList<string> BuildFoldersStatements(UserDataStoreOptions? options = null) =>
-        RelationalUserDataSchema.BuildFoldersStatements(Dialect, UserDataKeyType.Guid, options);
+        RelationalUserDataSchema.BuildFoldersStatements(SqliteDialect, UserDataKeyType.Guid, options);
 
     public static Task ApplyProfilesAsync(SqliteConnection connection, CancellationToken cancellationToken = default) =>
         ApplyProfilesAsync(connection, options: null, cancellationToken);
@@ -22,10 +22,11 @@ public static class SqliteUserDataSchema
         SqliteConnection connection,
         UserDataStoreOptions? options,
         CancellationToken cancellationToken = default) =>
-        RelationalUserDataSchema.ApplyAsync(
+        RelationalUserDataSchema.ApplyProfilesAsync(
             connection,
-            Dialect,
-            BuildProfilesStatements(options),
+            SqliteDialect,
+            UserDataKeyType.Guid,
+            options,
             BeginWriteTransactionAsync,
             cancellationToken);
 
@@ -36,14 +37,15 @@ public static class SqliteUserDataSchema
         SqliteConnection connection,
         UserDataStoreOptions? options,
         CancellationToken cancellationToken = default) =>
-        RelationalUserDataSchema.ApplyAsync(
+        RelationalUserDataSchema.ApplyFoldersAsync(
             connection,
-            Dialect,
-            BuildFoldersStatements(options),
+            SqliteDialect,
+            UserDataKeyType.Guid,
+            options,
             BeginWriteTransactionAsync,
             cancellationToken);
 
-    internal static SqlDialect GetDialect() => Dialect;
+    internal static SqlDialect GetDialect() => SqliteDialect;
 
     internal static async Task EnableForeignKeysAsync(DbConnection connection, CancellationToken cancellationToken)
     {

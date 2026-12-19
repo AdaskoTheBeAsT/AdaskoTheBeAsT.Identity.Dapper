@@ -7,57 +7,47 @@ namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.PostgreSql.UserData;
 
 public static class PostgreSqlUserDataSchema
 {
-    private static readonly SqlDialect Dialect = new(
+    private static readonly SqlDialect PostgreSqlDialect = new(
         SqlEngine.PostgreSql,
         configurePayload: parameter => ((NpgsqlParameter)parameter).NpgsqlDbType = NpgsqlDbType.Jsonb);
 
     public static IReadOnlyList<string> BuildProfilesStatements(
         UserDataKeyType keyType = UserDataKeyType.Guid,
         UserDataStoreOptions? options = null) =>
-        RelationalUserDataSchema.BuildProfilesStatements(Dialect, keyType, options);
+        RelationalUserDataSchema.BuildProfilesStatements(PostgreSqlDialect, keyType, options);
 
     public static IReadOnlyList<string> BuildFoldersStatements(
         UserDataKeyType keyType = UserDataKeyType.Guid,
         UserDataStoreOptions? options = null) =>
-        RelationalUserDataSchema.BuildFoldersStatements(Dialect, keyType, options);
+        RelationalUserDataSchema.BuildFoldersStatements(PostgreSqlDialect, keyType, options);
 
     public static Task ApplyProfilesAsync<TKey>(
         NpgsqlConnection connection,
         UserDataStoreOptions? options = null,
         CancellationToken cancellationToken = default)
         where TKey : notnull =>
-        ApplyProfilesAsync(connection, RelationalUserDataConfig.ResolveKeyType<TKey>(), options, cancellationToken);
+        RelationalUserDataSchema.ApplyProfilesAsync<TKey>(connection, PostgreSqlDialect, options, cancellationToken: cancellationToken);
 
     public static Task ApplyProfilesAsync(
         NpgsqlConnection connection,
         UserDataKeyType keyType = UserDataKeyType.Guid,
         UserDataStoreOptions? options = null,
         CancellationToken cancellationToken = default) =>
-        RelationalUserDataSchema.ApplyAsync(
-            connection,
-            Dialect,
-            BuildProfilesStatements(keyType, options),
-            beginTransaction: null,
-            cancellationToken);
+        RelationalUserDataSchema.ApplyProfilesAsync(connection, PostgreSqlDialect, keyType, options, cancellationToken: cancellationToken);
 
     public static Task ApplyFoldersAsync<TKey>(
         NpgsqlConnection connection,
         UserDataStoreOptions? options = null,
         CancellationToken cancellationToken = default)
         where TKey : notnull =>
-        ApplyFoldersAsync(connection, RelationalUserDataConfig.ResolveKeyType<TKey>(), options, cancellationToken);
+        RelationalUserDataSchema.ApplyFoldersAsync<TKey>(connection, PostgreSqlDialect, options, cancellationToken: cancellationToken);
 
     public static Task ApplyFoldersAsync(
         NpgsqlConnection connection,
         UserDataKeyType keyType = UserDataKeyType.Guid,
         UserDataStoreOptions? options = null,
         CancellationToken cancellationToken = default) =>
-        RelationalUserDataSchema.ApplyAsync(
-            connection,
-            Dialect,
-            BuildFoldersStatements(keyType, options),
-            beginTransaction: null,
-            cancellationToken);
+        RelationalUserDataSchema.ApplyFoldersAsync(connection, PostgreSqlDialect, keyType, options, cancellationToken: cancellationToken);
 
-    internal static SqlDialect GetDialect() => Dialect;
+    internal static SqlDialect GetDialect() => PostgreSqlDialect;
 }

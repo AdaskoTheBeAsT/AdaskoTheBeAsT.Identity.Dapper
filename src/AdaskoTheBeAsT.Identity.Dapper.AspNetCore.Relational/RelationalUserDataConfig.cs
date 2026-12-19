@@ -98,7 +98,10 @@ internal sealed partial class RelationalUserDataConfig
             dialect.IsOracle ? "IDENTITY_FOLDER_ITEMS" : "identity_folder_items",
             nameof(UserDataStoreOptions.FolderItemsTableName));
 
-        var columnType = NormalizeOptionalColumnType(options?.UserIdColumnType, nameof(UserDataStoreOptions.UserIdColumnType));
+        var columnType = UserDataStoreHelper.NormalizeColumnType(
+            options?.UserIdColumnType,
+            ColumnTypePattern,
+            nameof(UserDataStoreOptions.UserIdColumnType));
         return new RelationalUserDataConfig(
             dialect,
             schemaName,
@@ -111,40 +114,12 @@ internal sealed partial class RelationalUserDataConfig
             options?.UserIdConverter);
     }
 
-    public static UserDataKeyType ResolveKeyType<TKey>()
-        where TKey : notnull
-    {
-        var type = typeof(TKey);
-        if (type == typeof(Guid))
-        {
-            return UserDataKeyType.Guid;
-        }
-
-        if (type == typeof(string))
-        {
-            return UserDataKeyType.String;
-        }
-
-        if (type == typeof(int))
-        {
-            return UserDataKeyType.Int32;
-        }
-
-        if (type == typeof(long))
-        {
-            return UserDataKeyType.Int64;
-        }
-
-        throw new NotSupportedException(
-            $"User data key type '{type.FullName}' is not inferred automatically. Use Guid, string, int, or long, or specify a custom UserIdColumnType and UserIdConverter.");
-    }
-
     public object ConvertUserKey<TKey>(TKey key)
         where TKey : notnull
     {
         if (UserIdConverter is not null)
         {
-            return UserIdConverter(key) ?? throw new InvalidOperationException("UserIdConverter returned null.");
+            return UserDataStoreHelper.ConvertUserKey(key, UserIdConverter);
         }
 
         if (key is Guid guid)
@@ -249,21 +224,5 @@ internal sealed partial class RelationalUserDataConfig
         }
 
         return configured;
-    }
-
-    private static string? NormalizeOptionalColumnType(string? value, string propertyName)
-    {
-        if (value is null)
-        {
-            return null;
-        }
-
-        var trimmed = value.Trim();
-        if (trimmed.Length == 0 || trimmed.Length > 128 || !ColumnTypePattern.IsMatch(trimmed))
-        {
-            throw new ArgumentException("Invalid SQL column type configured for UserIdColumnType.", propertyName);
-        }
-
-        return trimmed;
     }
 }

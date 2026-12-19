@@ -4,6 +4,7 @@ using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Options;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.DependencyInjection;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.Hosting;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.IntegrationTest.Fixtures;
+using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.Internal;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.Options;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.Stores;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Tokens;
@@ -134,5 +135,34 @@ public sealed class SqlServerOptionsAndBuilderCoverageTests
         await hostedService.StartAsync(ct);
         await hostedService.StopAsync(ct);
         logger.WarningCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task SqlServerStoresReturnEarlyOnInvalidBatchSizeOrBlankIdentifiersAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 19, 12, 0, 0, TimeSpan.Zero));
+        var now = clock.GetUtcNow();
+        var connectionFactory = new Mock<ISqlServerJwtConnectionFactory>(MockBehavior.Strict);
+        var optionsMonitor = new Mock<IOptionsMonitor<IdentityJwtSqlServerOptions>>(MockBehavior.Strict);
+        optionsMonitor.Setup(m => m.CurrentValue).Returns(new IdentityJwtSqlServerOptions
+        {
+            ConnectionString = "Server=localhost;Database=Unused;Integrated Security=True",
+        });
+
+        var opaqueStore = new SqlServerOpaqueAccessTokenStore(connectionFactory.Object, optionsMonitor.Object, clock);
+        var refreshStore = new SqlServerRefreshTokenStore(connectionFactory.Object, optionsMonitor.Object, clock);
+        var revocationStore = new SqlServerTokenRevocationStore(connectionFactory.Object, optionsMonitor.Object, clock);
+        var mfaStore = new SqlServerMfaChallengeStore(connectionFactory.Object, optionsMonitor.Object, clock);
+
+        (await opaqueStore.FindByHashAsync(" ", ct)).Should().BeNull();
+        (await opaqueStore.RevokeByJwtIdAsync(" ", now, "logout", ct)).Should().BeFalse();
+        (await opaqueStore.RevokeSessionAsync(" ", now, "logout", ct)).Should().Be(0);
+        (await opaqueStore.RevokeAllUserTokensAsync(" ", now, "logout", ct)).Should().Be(0);
+        (await opaqueStore.PruneExpiredAsync(0, ct)).Should().Be(0);
+        (await refreshStore.RevokeSessionAsync(" ", now, "logout", ct)).Should().Be(0);
+        (await refreshStore.PruneExpiredAsync(0, ct)).Should().Be(0);
+        (await revocationStore.PruneExpiredAsync(0, ct)).Should().Be(0);
+        (await mfaStore.PruneExpiredAsync(0, ct)).Should().Be(0);
     }
 }

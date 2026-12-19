@@ -5,7 +5,6 @@ using System.Threading.Tasks;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.Internal;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.Options;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Tokens;
-using Dapper;
 using Microsoft.Extensions.Options;
 
 namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.Stores;
@@ -35,22 +34,16 @@ public sealed class SqlServerOpaqueAccessTokenStore : IOpaqueAccessTokenStore
         _timeProvider = timeProvider;
     }
 
-    public async Task StoreAsync(
+    public Task StoreAsync(
         OpaqueAccessTokenRecord record,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(record);
-        var table = GetQualifiedTable();
-        var sql = BuildUpsertSql(table);
-
-        var connection = _connectionFactory.CreateConnection();
-        await using (connection.ConfigureAwait(false))
-        {
-            await SqlServerJwtConnectionFactory.EnsureOpenAsync(connection, cancellationToken).ConfigureAwait(false);
-            await connection.ExecuteAsync(
-                    new CommandDefinition(sql, ToParameters(record), cancellationToken: cancellationToken))
-                .ConfigureAwait(false);
-        }
+        return SqlServerStoreExecutor.ExecuteAsync(
+            _connectionFactory,
+            BuildUpsertSql(GetQualifiedTable()),
+            ToParameters(record),
+            cancellationToken);
     }
 
     public async Task<OpaqueAccessTokenRecord?> FindByHashAsync(
@@ -62,19 +55,14 @@ public sealed class SqlServerOpaqueAccessTokenStore : IOpaqueAccessTokenStore
             return null;
         }
 
-        var table = GetQualifiedTable();
-        var sql = BuildSelectByHashSql(table);
+        var row = await SqlServerStoreExecutor.QuerySingleOrDefaultAsync<OpaqueAccessTokenRow>(
+                _connectionFactory,
+                BuildSelectByHashSql(GetQualifiedTable()),
+                new { TokenHash = tokenHash },
+                cancellationToken)
+            .ConfigureAwait(false);
 
-        var connection = _connectionFactory.CreateConnection();
-        await using (connection.ConfigureAwait(false))
-        {
-            await SqlServerJwtConnectionFactory.EnsureOpenAsync(connection, cancellationToken).ConfigureAwait(false);
-            var row = await connection.QuerySingleOrDefaultAsync<OpaqueAccessTokenRow>(
-                    new CommandDefinition(sql, new { TokenHash = tokenHash }, cancellationToken: cancellationToken))
-                .ConfigureAwait(false);
-
-            return row?.ToRecord();
-        }
+        return row?.ToRecord();
     }
 
     public async Task<bool> RevokeByJwtIdAsync(
@@ -88,52 +76,30 @@ public sealed class SqlServerOpaqueAccessTokenStore : IOpaqueAccessTokenStore
             return false;
         }
 
-        var table = GetQualifiedTable();
-        var sql = BuildRevokeByJwtIdSql(table);
+        var affected = await SqlServerStoreExecutor.ExecuteAsync(
+                _connectionFactory,
+                BuildRevokeByJwtIdSql(GetQualifiedTable()),
+                new { JwtId = jwtId, NowUtc = nowUtc, Reason = reason },
+                cancellationToken)
+            .ConfigureAwait(false);
 
-        var connection = _connectionFactory.CreateConnection();
-        await using (connection.ConfigureAwait(false))
-        {
-            await SqlServerJwtConnectionFactory.EnsureOpenAsync(connection, cancellationToken).ConfigureAwait(false);
-            var affected = await connection.ExecuteAsync(
-                    new CommandDefinition(
-                        sql,
-                        new { JwtId = jwtId, NowUtc = nowUtc, Reason = reason },
-                        cancellationToken: cancellationToken))
-                .ConfigureAwait(false);
-
-            return affected > 0;
-        }
+        return affected > 0;
     }
 
-    public async Task<int> RevokeSessionAsync(
+    public Task<int> RevokeSessionAsync(
         string sessionId,
         DateTimeOffset nowUtc,
         string reason,
-        CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(sessionId))
-        {
-            return 0;
-        }
+        CancellationToken cancellationToken) =>
+        SqlServerStoreExecutor.RevokeSessionAsync(
+            _connectionFactory,
+            GetQualifiedTable(),
+            sessionId,
+            nowUtc,
+            reason,
+            cancellationToken);
 
-        var table = GetQualifiedTable();
-        var sql = BuildRevokeSessionSql(table);
-
-        var connection = _connectionFactory.CreateConnection();
-        await using (connection.ConfigureAwait(false))
-        {
-            await SqlServerJwtConnectionFactory.EnsureOpenAsync(connection, cancellationToken).ConfigureAwait(false);
-            return await connection.ExecuteAsync(
-                    new CommandDefinition(
-                        sql,
-                        new { SessionId = sessionId, NowUtc = nowUtc, Reason = reason },
-                        cancellationToken: cancellationToken))
-                .ConfigureAwait(false);
-        }
-    }
-
-    public async Task<int> RevokeAllUserTokensAsync(
+    public Task<int> RevokeAllUserTokensAsync(
         string userId,
         DateTimeOffset nowUtc,
         string reason,
@@ -141,50 +107,25 @@ public sealed class SqlServerOpaqueAccessTokenStore : IOpaqueAccessTokenStore
     {
         if (string.IsNullOrWhiteSpace(userId))
         {
-            return 0;
+            return Task.FromResult(0);
         }
 
-        var table = GetQualifiedTable();
-        var sql = BuildRevokeUserTokensSql(table);
-
-        var connection = _connectionFactory.CreateConnection();
-        await using (connection.ConfigureAwait(false))
-        {
-            await SqlServerJwtConnectionFactory.EnsureOpenAsync(connection, cancellationToken).ConfigureAwait(false);
-            return await connection.ExecuteAsync(
-                    new CommandDefinition(
-                        sql,
-                        new { UserId = userId, NowUtc = nowUtc, Reason = reason },
-                        cancellationToken: cancellationToken))
-                .ConfigureAwait(false);
-        }
+        return SqlServerStoreExecutor.ExecuteAsync(
+            _connectionFactory,
+            BuildRevokeUserTokensSql(GetQualifiedTable()),
+            new { UserId = userId, NowUtc = nowUtc, Reason = reason },
+            cancellationToken);
     }
 
-    public async Task<int> PruneExpiredAsync(
+    public Task<int> PruneExpiredAsync(
         int batchSize,
-        CancellationToken cancellationToken)
-    {
-        if (batchSize <= 0)
-        {
-            return 0;
-        }
-
-        var table = GetQualifiedTable();
-        var nowUtc = _timeProvider.GetUtcNow();
-        var sql = BuildPruneSql(table);
-
-        var connection = _connectionFactory.CreateConnection();
-        await using (connection.ConfigureAwait(false))
-        {
-            await SqlServerJwtConnectionFactory.EnsureOpenAsync(connection, cancellationToken).ConfigureAwait(false);
-            return await connection.ExecuteAsync(
-                    new CommandDefinition(
-                        sql,
-                        new { BatchSize = batchSize, NowUtc = nowUtc },
-                        cancellationToken: cancellationToken))
-                .ConfigureAwait(false);
-        }
-    }
+        CancellationToken cancellationToken) =>
+        SqlServerStoreExecutor.PruneExpiredAsync(
+            _connectionFactory,
+            _timeProvider,
+            SqlServerStoreExecutor.BuildExpiresAtPruneSql(GetQualifiedTable()),
+            batchSize,
+            cancellationToken);
 
     private static string BuildSelectByHashSql(string table) =>
         $"SELECT TOP (1) {ColumnsList} FROM {table} WHERE [TokenHash] = @TokenHash;";
@@ -192,14 +133,8 @@ public sealed class SqlServerOpaqueAccessTokenStore : IOpaqueAccessTokenStore
     private static string BuildRevokeByJwtIdSql(string table) =>
         $"UPDATE {table} SET [RevokedAtUtc] = @NowUtc, [RevocationReason] = @Reason WHERE [JwtId] = @JwtId AND [RevokedAtUtc] IS NULL;";
 
-    private static string BuildRevokeSessionSql(string table) =>
-        $"UPDATE {table} SET [RevokedAtUtc] = @NowUtc, [RevocationReason] = @Reason WHERE [SessionId] = @SessionId AND [RevokedAtUtc] IS NULL;";
-
     private static string BuildRevokeUserTokensSql(string table) =>
         $"UPDATE {table} SET [RevokedAtUtc] = @NowUtc, [RevocationReason] = @Reason WHERE [UserId] = @UserId AND [RevokedAtUtc] IS NULL;";
-
-    private static string BuildPruneSql(string table) =>
-        $"DELETE TOP (@BatchSize) FROM {table} WHERE [ExpiresAtUtc] <= @NowUtc;";
 
     private static string BuildUpsertSql(string table) =>
         $"""

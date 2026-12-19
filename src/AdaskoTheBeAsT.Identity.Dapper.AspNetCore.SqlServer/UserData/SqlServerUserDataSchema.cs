@@ -52,7 +52,7 @@ public static class SqlServerUserDataSchema
         UserDataStoreOptions? options = null,
         CancellationToken cancellationToken = default)
         where TKey : notnull =>
-        ApplyProfilesAsync(connection, SqlServerUserDataConfig.ResolveKeyType<TKey>(), options, cancellationToken);
+        ApplyProfilesAsync(connection, UserDataStoreHelper.ResolveKeyType<TKey>(), options, cancellationToken);
 
     public static Task ApplyProfilesAsync(
         SqlConnection connection,
@@ -66,7 +66,7 @@ public static class SqlServerUserDataSchema
         UserDataStoreOptions? options = null,
         CancellationToken cancellationToken = default)
         where TKey : notnull =>
-        ApplyFoldersAsync(connection, SqlServerUserDataConfig.ResolveKeyType<TKey>(), options, cancellationToken);
+        ApplyFoldersAsync(connection, UserDataStoreHelper.ResolveKeyType<TKey>(), options, cancellationToken);
 
     public static Task ApplyFoldersAsync(
         SqlConnection connection,

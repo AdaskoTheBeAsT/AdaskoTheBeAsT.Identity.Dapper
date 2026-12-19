@@ -47,6 +47,42 @@ internal static class RelationalUserDataSchema
         return statements;
     }
 
+    public static Task ApplyProfilesAsync<TKey>(
+        DbConnection connection,
+        SqlDialect dialect,
+        UserDataStoreOptions? options = null,
+        Func<DbConnection, CancellationToken, Task<DbTransaction>>? beginTransaction = null,
+        CancellationToken cancellationToken = default)
+        where TKey : notnull =>
+        ApplyProfilesAsync(connection, dialect, UserDataStoreHelper.ResolveKeyType<TKey>(), options, beginTransaction, cancellationToken);
+
+    public static Task ApplyProfilesAsync(
+        DbConnection connection,
+        SqlDialect dialect,
+        UserDataKeyType keyType = UserDataKeyType.Guid,
+        UserDataStoreOptions? options = null,
+        Func<DbConnection, CancellationToken, Task<DbTransaction>>? beginTransaction = null,
+        CancellationToken cancellationToken = default) =>
+        ApplyAsync(connection, dialect, BuildProfilesStatements(dialect, keyType, options), beginTransaction, cancellationToken);
+
+    public static Task ApplyFoldersAsync<TKey>(
+        DbConnection connection,
+        SqlDialect dialect,
+        UserDataStoreOptions? options = null,
+        Func<DbConnection, CancellationToken, Task<DbTransaction>>? beginTransaction = null,
+        CancellationToken cancellationToken = default)
+        where TKey : notnull =>
+        ApplyFoldersAsync(connection, dialect, UserDataStoreHelper.ResolveKeyType<TKey>(), options, beginTransaction, cancellationToken);
+
+    public static Task ApplyFoldersAsync(
+        DbConnection connection,
+        SqlDialect dialect,
+        UserDataKeyType keyType = UserDataKeyType.Guid,
+        UserDataStoreOptions? options = null,
+        Func<DbConnection, CancellationToken, Task<DbTransaction>>? beginTransaction = null,
+        CancellationToken cancellationToken = default) =>
+        ApplyAsync(connection, dialect, BuildFoldersStatements(dialect, keyType, options), beginTransaction, cancellationToken);
+
     public static async Task ApplyAsync(
         DbConnection connection,
         SqlDialect dialect,

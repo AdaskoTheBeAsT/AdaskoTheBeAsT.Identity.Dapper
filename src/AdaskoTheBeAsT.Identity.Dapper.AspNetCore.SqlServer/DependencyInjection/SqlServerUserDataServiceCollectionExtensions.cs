@@ -23,7 +23,7 @@ public static class SqlServerUserDataServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(validate);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(schemaVersion);
-        var options = BuildOptions(configure);
+        var options = UserDataStoreHelper.BuildOptions(configure);
         var config = SqlServerUserDataConfig.Create(options);
         return services.AddScoped<IUserProfileStore<TKey, TProfile>>(provider =>
             new SqlServerUserProfileStore<TKey, TProfile>(
@@ -40,24 +40,12 @@ public static class SqlServerUserDataServiceCollectionExtensions
         where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(services);
-        var options = BuildOptions(configure);
+        var options = UserDataStoreHelper.BuildOptions(configure);
         var config = SqlServerUserDataConfig.Create(options);
         return services.AddScoped<IUserFolderStore<TKey>>(provider =>
             new SqlServerUserFolderStore<TKey>(
                 provider.GetRequiredService<IIdentityDbConnectionProvider<SqlConnection>>(),
                 config,
                 provider.GetRequiredService<IEnumerable<IFolderEntityResolver<TKey>>>()));
-    }
-
-    private static UserDataStoreOptions? BuildOptions(Action<UserDataStoreOptions>? configure)
-    {
-        if (configure is null)
-        {
-            return null;
-        }
-
-        var options = new UserDataStoreOptions();
-        configure(options);
-        return options;
     }
 }

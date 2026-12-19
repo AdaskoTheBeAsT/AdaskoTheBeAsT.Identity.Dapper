@@ -12,114 +12,27 @@ using Microsoft.Data.SqlClient;
 
 namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.UserData;
 
-internal sealed class SqlServerUserFolderStore<TKey> : IUserFolderStore<TKey>
+internal sealed class SqlServerUserFolderStore<TKey> : UserFolderStoreBase<TKey>
     where TKey : notnull
 {
     private readonly IIdentityDbConnectionProvider<SqlConnection> _connectionProvider;
     private readonly SqlServerUserDataConfig _config;
-    private readonly Dictionary<string, IFolderEntityResolver<TKey>> _resolvers;
     private readonly SqlQueries _queries;
 
     public SqlServerUserFolderStore(
         IIdentityDbConnectionProvider<SqlConnection> connectionProvider,
         SqlServerUserDataConfig config,
         IEnumerable<IFolderEntityResolver<TKey>> resolvers)
+        : base(resolvers)
     {
         ArgumentNullException.ThrowIfNull(connectionProvider);
         ArgumentNullException.ThrowIfNull(config);
-        ArgumentNullException.ThrowIfNull(resolvers);
         _connectionProvider = connectionProvider;
         _config = config;
-        _resolvers = resolvers.ToDictionary(static resolver => resolver.EntityKind, StringComparer.Ordinal);
         _queries = SqlQueries.Create(config);
     }
 
-    public async Task<FolderContents?> ListAsync(TKey ownerId, Guid? folderId, CancellationToken cancellationToken = default)
-    {
-        var contents = await ReadAsync(ownerId, folderId, cancellationToken).ConfigureAwait(false);
-        if (contents is null || contents.Items.Count == 0)
-        {
-            return contents;
-        }
-
-        var visibleItems = new List<FolderItem>();
-        foreach (var item in contents.Items)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (await CanReadAsync(ownerId, item.Entity, cancellationToken).ConfigureAwait(false))
-            {
-                visibleItems.Add(item);
-            }
-        }
-
-        return contents with { Items = visibleItems };
-    }
-
-    public Task<FolderCreationResult> CreateAsync(
-        TKey ownerId,
-        Guid? parentFolderId,
-        string name,
-        CancellationToken cancellationToken = default)
-    {
-        if (!IsValidName(name))
-        {
-            return Task.FromResult(new FolderCreationResult(UserDataStatus.InvalidInput));
-        }
-
-        var owner = _config.ConvertUserKey(ownerId);
-        var folderId = Guid.NewGuid();
-        var trimmedName = name.Trim();
-        return WithOwnerWriteLockAsync(
-            owner,
-            async (connection, transaction, ownerExists) =>
-            {
-                if (!ownerExists)
-                {
-                    return new FolderCreationResult(UserDataStatus.NotFound);
-                }
-
-                if (parentFolderId is Guid parent
-                    && !await FolderExistsAsync(connection, transaction, owner, parent, cancellationToken).ConfigureAwait(false))
-                {
-                    return new FolderCreationResult(UserDataStatus.NotFound);
-                }
-
-                var written = await connection.ExecuteAsync(new CommandDefinition(
-                    _queries.InsertFolderSql,
-                    new { Owner = owner, FolderId = folderId, ParentFolderId = parentFolderId, Name = trimmedName },
-                    transaction: transaction,
-                    cancellationToken: cancellationToken)).ConfigureAwait(false);
-                return written == 0
-                    ? new FolderCreationResult(UserDataStatus.NotFound)
-                    : new FolderCreationResult(UserDataStatus.Success, folderId);
-            },
-            cancellationToken);
-    }
-
-    public async Task<UserDataStatus> RenameAsync(
-        TKey ownerId,
-        Guid folderId,
-        string name,
-        CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (!IsValidName(name))
-        {
-            return UserDataStatus.InvalidInput;
-        }
-
-        var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using (connection.ConfigureAwait(false))
-        {
-            var written = await connection.ExecuteAsync(new CommandDefinition(
-                _queries.RenameFolderSql,
-                new { Owner = _config.ConvertUserKey(ownerId), FolderId = folderId, Name = name.Trim() },
-                cancellationToken: cancellationToken)).ConfigureAwait(false);
-            return written == 0 ? UserDataStatus.NotFound : UserDataStatus.Success;
-        }
-    }
-
-    public Task<UserDataStatus> MoveAsync(
+    public override Task<UserDataStatus> MoveAsync(
         TKey ownerId,
         Guid folderId,
         Guid? parentFolderId,
@@ -155,7 +68,7 @@ internal sealed class SqlServerUserFolderStore<TKey> : IUserFolderStore<TKey>
             cancellationToken);
     }
 
-    public Task<UserDataStatus> DeleteAsync(TKey ownerId, Guid folderId, CancellationToken cancellationToken = default)
+    public override Task<UserDataStatus> DeleteAsync(TKey ownerId, Guid folderId, CancellationToken cancellationToken = default)
     {
         var owner = _config.ConvertUserKey(ownerId);
         return WithOwnerWriteLockAsync(
@@ -198,24 +111,67 @@ internal sealed class SqlServerUserFolderStore<TKey> : IUserFolderStore<TKey>
             cancellationToken);
     }
 
-    public async Task<UserDataStatus> LinkAsync(
+    protected override Task<FolderCreationResult> CreateFolderAsync(
+        TKey ownerId,
+        Guid? parentFolderId,
+        Guid folderId,
+        string trimmedName,
+        CancellationToken cancellationToken)
+    {
+        var owner = _config.ConvertUserKey(ownerId);
+        return WithOwnerWriteLockAsync(
+            owner,
+            async (connection, transaction, ownerExists) =>
+            {
+                if (!ownerExists)
+                {
+                    return new FolderCreationResult(UserDataStatus.NotFound);
+                }
+
+                if (parentFolderId is Guid parent
+                    && !await FolderExistsAsync(connection, transaction, owner, parent, cancellationToken).ConfigureAwait(false))
+                {
+                    return new FolderCreationResult(UserDataStatus.NotFound);
+                }
+
+                var written = await connection.ExecuteAsync(new CommandDefinition(
+                    _queries.InsertFolderSql,
+                    new { Owner = owner, FolderId = folderId, ParentFolderId = parentFolderId, Name = trimmedName },
+                    transaction: transaction,
+                    cancellationToken: cancellationToken)).ConfigureAwait(false);
+                return written == 0
+                    ? new FolderCreationResult(UserDataStatus.NotFound)
+                    : new FolderCreationResult(UserDataStatus.Success, folderId);
+            },
+            cancellationToken);
+    }
+
+    protected override async Task<UserDataStatus> RenameFolderAsync(
+        TKey ownerId,
+        Guid folderId,
+        string trimmedName,
+        CancellationToken cancellationToken)
+    {
+        var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using (connection.ConfigureAwait(false))
+        {
+            var written = await connection.ExecuteAsync(new CommandDefinition(
+                _queries.RenameFolderSql,
+                new { Owner = _config.ConvertUserKey(ownerId), FolderId = folderId, Name = trimmedName },
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+            return written == 0 ? UserDataStatus.NotFound : UserDataStatus.Success;
+        }
+    }
+
+    protected override Task<UserDataStatus> LinkEntityAsync(
         TKey ownerId,
         Guid folderId,
         EntityReference entity,
-        CancellationToken cancellationToken = default)
+        long addedAtUnixMs,
+        CancellationToken cancellationToken)
     {
-        if (!IsValidReference(entity))
-        {
-            return UserDataStatus.InvalidInput;
-        }
-
-        if (!await CanReadAsync(ownerId, entity, cancellationToken).ConfigureAwait(false))
-        {
-            return UserDataStatus.NotFound;
-        }
-
         var owner = _config.ConvertUserKey(ownerId);
-        return await WithOwnerWriteLockAsync(
+        return WithOwnerWriteLockAsync(
             owner,
             async (connection, transaction, ownerExists) =>
             {
@@ -233,38 +189,90 @@ internal sealed class SqlServerUserFolderStore<TKey> : IUserFolderStore<TKey>
                         FolderId = folderId,
                         entity.EntityKind,
                         entity.EntityKey,
-                        AddedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                        AddedAt = addedAtUnixMs,
                     },
                     transaction: transaction,
                     cancellationToken: cancellationToken)).ConfigureAwait(false);
                 return written == 0 ? UserDataStatus.Conflict : UserDataStatus.Success;
             },
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken);
     }
 
-    public Task<UserDataStatus> UnlinkAsync(
+    protected override Task<UserDataStatus> RemoveItemsAsync(
         TKey ownerId,
         Guid folderId,
-        EntityReference entity,
-        CancellationToken cancellationToken = default)
-        => IsValidReference(entity)
-            ? RemoveItemsAsync(ownerId, folderId, entity, cancellationToken)
-            : Task.FromResult(UserDataStatus.InvalidInput);
+        EntityReference? entity,
+        CancellationToken cancellationToken)
+    {
+        var owner = _config.ConvertUserKey(ownerId);
+        return WithOwnerWriteLockAsync(
+            owner,
+            async (connection, transaction, ownerExists) =>
+            {
+                if (!ownerExists
+                    || !await FolderExistsAsync(connection, transaction, owner, folderId, cancellationToken).ConfigureAwait(false))
+                {
+                    return UserDataStatus.NotFound;
+                }
 
-    public Task<UserDataStatus> ClearItemsAsync(TKey ownerId, Guid folderId, CancellationToken cancellationToken = default)
-        => RemoveItemsAsync(ownerId, folderId, entity: null, cancellationToken);
+                if (entity is null)
+                {
+                    await connection.ExecuteAsync(new CommandDefinition(
+                        _queries.ClearItemsSql,
+                        new { Owner = owner, FolderId = folderId },
+                        transaction: transaction,
+                        cancellationToken: cancellationToken)).ConfigureAwait(false);
+                }
+                else
+                {
+                    await connection.ExecuteAsync(new CommandDefinition(
+                        _queries.UnlinkItemSql,
+                        new { Owner = owner, FolderId = folderId, entity.EntityKind, entity.EntityKey },
+                        transaction: transaction,
+                        cancellationToken: cancellationToken)).ConfigureAwait(false);
+                }
 
-    private static bool IsValidName(string? name)
-        => !string.IsNullOrWhiteSpace(name) && name.Length <= 200 && !name.Contains('\0', StringComparison.Ordinal);
+                return UserDataStatus.Success;
+            },
+            cancellationToken);
+    }
 
-    private static bool IsValidReference(EntityReference? entity)
-        => entity is not null
-            && !string.IsNullOrWhiteSpace(entity.EntityKind)
-            && entity.EntityKind.Length <= 64
-            && !entity.EntityKind.Contains('\0', StringComparison.Ordinal)
-            && !string.IsNullOrWhiteSpace(entity.EntityKey)
-            && entity.EntityKey.Length <= 256
-            && !entity.EntityKey.Contains('\0', StringComparison.Ordinal);
+    protected override async Task<FolderContents?> ReadContentsAsync(TKey ownerId, Guid? folderId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var owner = _config.ConvertUserKey(ownerId);
+        var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using (connection.ConfigureAwait(false))
+        {
+            var transaction = await connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken)
+                .ConfigureAwait(false);
+            await using (transaction.ConfigureAwait(false))
+            {
+                FolderRow? folder = null;
+                if (folderId is Guid currentFolderId)
+                {
+                    folder = await connection.QuerySingleOrDefaultAsync<FolderRow>(new CommandDefinition(
+                        _queries.SelectFolderSql,
+                        new { Owner = owner, FolderId = currentFolderId },
+                        transaction: transaction,
+                        cancellationToken: cancellationToken)).ConfigureAwait(false);
+                    if (folder is null)
+                    {
+                        return null;
+                    }
+                }
+
+                var folders = await ReadChildFoldersAsync(connection, transaction, owner, folderId, cancellationToken)
+                    .ConfigureAwait(false);
+                var items = folderId is Guid itemFolderId
+                    ? await ReadFolderItemsAsync(connection, transaction, owner, itemFolderId, cancellationToken).ConfigureAwait(false)
+                    : Array.Empty<FolderItem>();
+
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                return new FolderContents(folder?.ToFolder(), folders, items);
+            }
+        }
+    }
 
     private async Task<SqlConnection> OpenConnectionAsync(CancellationToken cancellationToken)
     {
@@ -341,87 +349,6 @@ internal sealed class SqlServerUserFolderStore<TKey> : IUserFolderStore<TKey>
             transaction: transaction,
             cancellationToken: cancellationToken)).ConfigureAwait(false);
         return found.HasValue;
-    }
-
-    private Task<UserDataStatus> RemoveItemsAsync(
-        TKey ownerId,
-        Guid folderId,
-        EntityReference? entity,
-        CancellationToken cancellationToken)
-    {
-        var owner = _config.ConvertUserKey(ownerId);
-        return WithOwnerWriteLockAsync(
-            owner,
-            async (connection, transaction, ownerExists) =>
-            {
-                if (!ownerExists
-                    || !await FolderExistsAsync(connection, transaction, owner, folderId, cancellationToken).ConfigureAwait(false))
-                {
-                    return UserDataStatus.NotFound;
-                }
-
-                if (entity is null)
-                {
-                    await connection.ExecuteAsync(new CommandDefinition(
-                        _queries.ClearItemsSql,
-                        new { Owner = owner, FolderId = folderId },
-                        transaction: transaction,
-                        cancellationToken: cancellationToken)).ConfigureAwait(false);
-                }
-                else
-                {
-                    await connection.ExecuteAsync(new CommandDefinition(
-                        _queries.UnlinkItemSql,
-                        new { Owner = owner, FolderId = folderId, entity.EntityKind, entity.EntityKey },
-                        transaction: transaction,
-                        cancellationToken: cancellationToken)).ConfigureAwait(false);
-                }
-
-                return UserDataStatus.Success;
-            },
-            cancellationToken);
-    }
-
-    private ValueTask<bool> CanReadAsync(TKey ownerId, EntityReference entity, CancellationToken cancellationToken)
-        => _resolvers.TryGetValue(entity.EntityKind, out var resolver)
-            ? resolver.CanReadAsync(ownerId, entity.EntityKey, cancellationToken)
-            : ValueTask.FromResult(false);
-
-    private async Task<FolderContents?> ReadAsync(TKey ownerId, Guid? folderId, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var owner = _config.ConvertUserKey(ownerId);
-        var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using (connection.ConfigureAwait(false))
-        {
-            var transaction = await connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken)
-                .ConfigureAwait(false);
-            await using (transaction.ConfigureAwait(false))
-            {
-                FolderRow? folder = null;
-                if (folderId is Guid currentFolderId)
-                {
-                    folder = await connection.QuerySingleOrDefaultAsync<FolderRow>(new CommandDefinition(
-                        _queries.SelectFolderSql,
-                        new { Owner = owner, FolderId = currentFolderId },
-                        transaction: transaction,
-                        cancellationToken: cancellationToken)).ConfigureAwait(false);
-                    if (folder is null)
-                    {
-                        return null;
-                    }
-                }
-
-                var folders = await ReadChildFoldersAsync(connection, transaction, owner, folderId, cancellationToken)
-                    .ConfigureAwait(false);
-                var items = folderId is Guid itemFolderId
-                    ? await ReadFolderItemsAsync(connection, transaction, owner, itemFolderId, cancellationToken).ConfigureAwait(false)
-                    : Array.Empty<FolderItem>();
-
-                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-                return new FolderContents(folder?.ToFolder(), folders, items);
-            }
-        }
     }
 
     private async Task<IReadOnlyList<UserFolder>> ReadChildFoldersAsync(
