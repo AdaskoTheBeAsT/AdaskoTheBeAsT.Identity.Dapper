@@ -22,6 +22,7 @@
 - 🗄️ Covers SQL Server, PostgreSQL, MySQL, Oracle, and SQLite
 - 🎛️ Lets you skip normalized columns when you do not need them
 - 🔐 Reusable ASP.NET Core Minimal API JWT & opaque access token issuance, post-quantum ML-DSA (FIPS 204 / RFC 9964) signing with per-`kid` algorithm binding, opt-in JWKS, configurable HMAC-SHA2/SHA3 secret hashing, TOTP/Email/SMS/Recovery-Code MFA, session-family refresh rotation, and `jti`/`sid`/`sub` revocation (`net10.0` & `net11.0`)
+- 📁 Opt-in typed JSON user profiles (with optimistic concurrency and schema evolution) and private nested folders with access-checked entity shortcuts across all six database providers
 - 🧪 Backed by provider-specific unit, TestHost, and database integration tests
 
 ## 🗄️ Supported providers
@@ -177,8 +178,8 @@ This library generates store code and SQL access logic, but it does not create y
 
 Use the scripts in `db/`:
 
-- `db/SqlServer/` contains SSDT-style `.sqlproj` schema projects
-- `db/PostgreSQL/`, `db/MySql/`, `db/Oracle/`, and `db/SQLite/` contain SQL scripts
+- `db/SqlServer/` contains SSDT-style `.sqlproj` schema projects plus SQL scripts for JWT and user-data stores
+- `db/PostgreSQL/`, `db/MySql/`, `db/Oracle/`, and `db/SQLite/` contain SQL scripts for Identity, JWT, and user-data stores
 - scripts are available for `string`, `int`, `bigint`, and `Guid` keys
 - each provider includes normalized and `WithoutNormalized...` variants
 
@@ -298,7 +299,32 @@ For payloads and error responses, see the [HTTP endpoint reference](docs/auth-ap
 
 ## User profiles and private folders
 
-The SQLite ASP.NET Core package adds two independent, opt-in stores. Store a typed profile as versioned JSON with optimistic concurrency, or let users organize shortcuts to app entities in private nested folders. Neither feature changes the Identity store, adds JWT claims, or maps HTTP endpoints. See [user profiles and private folders](docs/user-data.md) for schema setup and access checks.
+All six ASP.NET Core persistence packages include two independent, opt-in stores: `IUserProfileStore<TKey, TProfile>` for versioned JSON profiles with optimistic concurrency, and `IUserFolderStore<TKey>` for private nested folders with access-checked shortcuts to app entities. Neither feature changes the Identity store, adds JWT claims, or maps HTTP endpoints.
+
+| Provider | NuGet package | Registration methods | Schema helper |
+| --- | --- | --- | --- |
+| SQL Server | `AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer` | `AddSqlServerUserProfiles`, `AddSqlServerUserFolders` | `SqlServerUserDataSchema` |
+| PostgreSQL | `AdaskoTheBeAsT.Identity.Dapper.AspNetCore.PostgreSql` | `AddPostgreSqlUserProfiles`, `AddPostgreSqlUserFolders` | `PostgreSqlUserDataSchema` |
+| MySQL (`MySql.Data`) | `AdaskoTheBeAsT.Identity.Dapper.AspNetCore.MySql` | `AddMySqlUserProfiles`, `AddMySqlUserFolders` | `MySqlUserDataSchema` |
+| MySQL (`MySqlConnector`) | `AdaskoTheBeAsT.Identity.Dapper.AspNetCore.MySqlConnector` | `AddMySqlConnectorUserProfiles`, `AddMySqlConnectorUserFolders` | `MySqlConnectorUserDataSchema` |
+| Oracle | `AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Oracle` | `AddOracleUserProfiles`, `AddOracleUserFolders` | `OracleUserDataSchema` |
+| SQLite | `AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Sqlite` | `AddSqliteUserProfiles`, `AddSqliteUserFolders` | `SqliteUserDataSchema` |
+
+Each provider package bundles `IdentityUserProfiles.sql` and `IdentityUserFolders.sql` under `sql/` (default `Guid` keys) and supports `Guid`, `string`, `int`, and `long` keys via `UserDataKeyType` plus custom schema/table/column overrides via `UserDataStoreOptions`.
+
+```csharp
+// Apply schema during deployment (or run the provider's SQL scripts under db/):
+await PostgreSqlUserDataSchema.ApplyProfilesAsync<Guid>(connection);
+await PostgreSqlUserDataSchema.ApplyFoldersAsync<Guid>(connection);
+
+// Register stores using your existing IIdentityDbConnectionProvider<TConnection>:
+builder.Services.AddPostgreSqlUserProfiles<Guid, AppProfile>(
+    profile => !string.IsNullOrWhiteSpace(profile.DisplayName));
+builder.Services.AddPostgreSqlUserFolders<Guid>();
+builder.Services.AddScoped<IFolderEntityResolver<Guid>, ProjectFolderResolver>();
+```
+
+See [user profiles and private folders](docs/user-data.md) for migration scripts, database-specific notes (native JSON storage on every engine, foreign keys, cascading user deletes, per-owner serialization, and case-sensitive shortcuts), and access checks.
 
 ## Run the Angular or React sample
 
@@ -353,7 +379,7 @@ Generator tests compile `string`, `int`, `long`, and GUID keys, both normalized-
 ### Prerequisites
 
 - .NET 11 SDK (`11.0.100` or later), plus the .NET 10 targeting pack and runtime for `net10.0` checks. `global.json` selects the test runner, not an SDK version.
-- Docker Desktop / Docker Engine (or Windows SQL Server LocalDB for SQL Server JWT store integration tests)
+- Docker Desktop / Docker Engine (or Windows SQL Server LocalDB for SQL Server JWT and user-data store integration tests)
 - PowerShell 7+ for `clean.ps1` and `eng/package-smoke.ps1`
 - Visual Studio + SSDT if you need to edit SQL Server `.sqlproj` database projects
 
@@ -414,27 +440,34 @@ pwsh ./eng/package-smoke.ps1
 pwsh ./clean.ps1
 ```
 
-The relational integration project runs the SQLite JWT and user-data tests and verifies JWT migration scripts by default. Set `IDENTITY_JWT_TEST_CONTAINERS=1` with a Linux Docker engine to also run PostgreSQL, Oracle, and both MySQL driver JWT integration tests:
+The relational integration project runs the SQLite JWT and user-data tests and verifies JWT and user-data migration scripts by default. Set `IDENTITY_JWT_TEST_CONTAINERS=1` with a Linux Docker engine to also run PostgreSQL, Oracle, and both MySQL driver JWT and user-data integration tests:
 
 ```bash
 IDENTITY_JWT_TEST_CONTAINERS=1 dotnet test --project test/integ/AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Relational.IntegrationTest/AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Relational.IntegrationTest.csproj
+
+# SQL Server JWT and user-data integration tests (uses Docker or LocalDB)
+dotnet test --project test/integ/AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.IntegrationTest/AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.IntegrationTest.csproj
 ```
 
 ## 🧭 Repository map
 
 ```text
 src/
-  AdaskoTheBeAsT.Identity.Dapper/                      shared runtime abstractions and base store types
-  AdaskoTheBeAsT.Identity.Dapper.SqlServer/            SQL Server source generator package
-  AdaskoTheBeAsT.Identity.Dapper.PostgreSql/           PostgreSQL source generator package
-  AdaskoTheBeAsT.Identity.Dapper.MySql/                MySQL generator for MySql.Data
-  AdaskoTheBeAsT.Identity.Dapper.MySqlConnector/       MySQL generator for MySqlConnector
-  AdaskoTheBeAsT.Identity.Dapper.Oracle/               Oracle source generator package
-  AdaskoTheBeAsT.Identity.Dapper.Sqlite/               SQLite source generator package
-  AdaskoTheBeAsT.Identity.Dapper.AspNetCore/           ASP.NET Core Minimal API JWT, MFA, refresh & revocation package
-  AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer/ SQL Server Dapper stores for JWT refresh, MFA & revocation
-  AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Sqlite/    SQLite JWT persistence, user profiles, and private folders
-  AdaskoTheBeAsT.Identity.Dapper.WebApi/               runnable example app
+  AdaskoTheBeAsT.Identity.Dapper/                           shared runtime abstractions and base store types
+  AdaskoTheBeAsT.Identity.Dapper.SqlServer/                 SQL Server source generator package
+  AdaskoTheBeAsT.Identity.Dapper.PostgreSql/                PostgreSQL source generator package
+  AdaskoTheBeAsT.Identity.Dapper.MySql/                     MySQL generator for MySql.Data
+  AdaskoTheBeAsT.Identity.Dapper.MySqlConnector/            MySQL generator for MySqlConnector
+  AdaskoTheBeAsT.Identity.Dapper.Oracle/                    Oracle source generator package
+  AdaskoTheBeAsT.Identity.Dapper.Sqlite/                    SQLite source generator package
+  AdaskoTheBeAsT.Identity.Dapper.AspNetCore/                ASP.NET Core Minimal API JWT, MFA, refresh, revocation & user-data abstractions
+  AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer/      SQL Server JWT persistence, user profiles, and private folders
+  AdaskoTheBeAsT.Identity.Dapper.AspNetCore.PostgreSql/     PostgreSQL JWT persistence, user profiles, and private folders
+  AdaskoTheBeAsT.Identity.Dapper.AspNetCore.MySql/          MySQL (MySql.Data) JWT persistence, user profiles, and private folders
+  AdaskoTheBeAsT.Identity.Dapper.AspNetCore.MySqlConnector/ MySQL (MySqlConnector) JWT persistence, user profiles, and private folders
+  AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Oracle/         Oracle JWT persistence, user profiles, and private folders
+  AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Sqlite/         SQLite JWT persistence, user profiles, and private folders
+  AdaskoTheBeAsT.Identity.Dapper.WebApi/                    runnable example app
 
 db/        schema scripts and SQL Server schema projects (including db/SqlServer/IdentityJwt)
 eng/       packaging and external NuGet consumer smoke test scripts

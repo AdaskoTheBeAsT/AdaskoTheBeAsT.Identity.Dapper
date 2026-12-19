@@ -34,6 +34,10 @@
   <ItemGroup>
     <EmbeddedResource Include="..\..\..\db\SqlServer\IdentityJwt\dbo\Tables\*.sql"
                       LogicalName="SqlScripts.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\..\db\SqlServer\IdentityUserProfiles.sql"
+                      LogicalName="SqlScripts.IdentityUserProfiles.sql" />
+    <EmbeddedResource Include="..\..\..\db\SqlServer\IdentityUserFolders.sql"
+                      LogicalName="SqlScripts.IdentityUserFolders.sql" />
   </ItemGroup>
 
 </Project>

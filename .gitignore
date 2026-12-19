@@ -356,3 +356,8 @@ MigrationBackup/
 !.dotcover/.gitkeep
 /plan_astra.md
 /plan_postgresql.md
+
+# Code coverage output
+coverage.xml
+coverage-report/
+coverage-intermediate/

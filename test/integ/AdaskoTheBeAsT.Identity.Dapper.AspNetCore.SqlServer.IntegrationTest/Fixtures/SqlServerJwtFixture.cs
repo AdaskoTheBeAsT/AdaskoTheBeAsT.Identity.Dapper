@@ -74,7 +74,7 @@ public sealed partial class SqlServerJwtFixture : IAsyncLifetime
         new(ConnectionString, timeProvider ?? new FakeTimeProvider(DateTimeOffset.UtcNow), schemaName, cleanupBatchSize, identitySchemaName);
 
     private static MsSqlContainer BuildMsSqlContainer() =>
-        new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest")
+        new MsSqlBuilder("mcr.microsoft.com/mssql/server:2025-latest")
             .WithEnvironment("ACCEPT_EULA", "Y")
             .WithExposedPort(1433)
             .WithWaitStrategy(

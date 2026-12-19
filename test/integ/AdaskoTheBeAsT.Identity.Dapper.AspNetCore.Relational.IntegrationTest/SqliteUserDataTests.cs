@@ -106,22 +106,8 @@ public sealed class SqliteUserDataTests
         (await folders.RenameAsync(ada, rootA, " ", ct)).Should().Be(UserDataStatus.InvalidInput);
         (await folders.RenameAsync(ada, rootA, " Renamed ", ct)).Should().Be(UserDataStatus.Success);
         ((await folders.ListAsync(ada, rootA, ct))?.Folder?.Name).Should().Be("Renamed");
-        (await folders.MoveAsync(ada, rootA, rootA, ct)).Should().Be(UserDataStatus.Conflict);
-        (await folders.MoveAsync(ada, rootA, grandchild, ct)).Should().Be(UserDataStatus.Conflict);
-        (await folders.DeleteAsync(ada, rootA, ct)).Should().Be(UserDataStatus.Conflict);
 
-        var moves = await Task.WhenAll(
-            Task.Run(() => folders.MoveAsync(ada, rootA, rootB, ct), ct),
-            Task.Run(() => folders.MoveAsync(ada, rootB, rootA, ct), ct));
-        moves.Should().ContainSingle(status => status == UserDataStatus.Success);
-        moves.Should().ContainSingle(status => status == UserDataStatus.Conflict);
-        var root = (await folders.ListAsync(ada, folderId: null, ct)).Should().BeOfType<FolderContents>().Which;
-        root.Folder.Should().BeNull();
-        root.Items.Should().BeEmpty();
-        root.Folders.Should().ContainSingle();
-        (await folders.MoveAsync(ada, child, parentFolderId: null, ct)).Should().Be(UserDataStatus.Success);
-        (await folders.ListAsync(ada, child, ct))!.Folders.Should().ContainSingle().Which.FolderId.Should().Be(grandchild);
-        (await folders.ListAsync(ada, folderId: null, ct))!.Folders.Count.Should().Be(2);
+        await VerifySubfolderMovesAndCyclesAsync(folders, ada, rootA, rootB, child, grandchild, ct);
     }
 
     [Fact]
@@ -212,6 +198,45 @@ public sealed class SqliteUserDataTests
         await SqliteUserDataSchema.ApplyFoldersAsync(connection, ct);
         await CheckKeyAsync(numericDatabase, 42, ct);
         await CheckKeyAsync(numericDatabase, 5_000_000_000L, ct);
+    }
+
+    private static async Task VerifySubfolderMovesAndCyclesAsync(
+        IUserFolderStore<Guid> folders,
+        Guid ada,
+        Guid rootA,
+        Guid rootB,
+        Guid child,
+        Guid grandchild,
+        CancellationToken ct)
+    {
+        (await folders.MoveAsync(ada, child, rootB, ct)).Should().Be(UserDataStatus.Success);
+        (await folders.ListAsync(ada, rootA, ct))!.Folders.Should().BeEmpty();
+        (await folders.ListAsync(ada, rootB, ct))!.Folders.Should().ContainSingle().Which.FolderId.Should().Be(child);
+        (await folders.ListAsync(ada, child, ct))!.Folders.Should().ContainSingle().Which.FolderId.Should().Be(grandchild);
+        (await folders.MoveAsync(ada, child, rootA, ct)).Should().Be(UserDataStatus.Success);
+
+        (await folders.MoveAsync(ada, rootA, rootA, ct)).Should().Be(UserDataStatus.Conflict);
+        (await folders.MoveAsync(ada, rootA, child, ct)).Should().Be(UserDataStatus.Conflict);
+        (await folders.MoveAsync(ada, rootA, grandchild, ct)).Should().Be(UserDataStatus.Conflict);
+        (await folders.DeleteAsync(ada, rootA, ct)).Should().Be(UserDataStatus.Conflict);
+
+        var moves = await Task.WhenAll(
+            Task.Run(() => folders.MoveAsync(ada, rootA, rootB, ct), ct),
+            Task.Run(() => folders.MoveAsync(ada, rootB, rootA, ct), ct));
+        moves.Should().ContainSingle(status => status == UserDataStatus.Success);
+        moves.Should().ContainSingle(status => status == UserDataStatus.Conflict);
+        var parentA = (await folders.ListAsync(ada, rootA, ct))!.Folder!.ParentFolderId;
+        var parentB = (await folders.ListAsync(ada, rootB, ct))!.Folder!.ParentFolderId;
+        ((parentA == rootB && parentB is null) ^ (parentB == rootA && parentA is null)).Should().BeTrue();
+        var root = (await folders.ListAsync(ada, folderId: null, ct)).Should().BeOfType<FolderContents>().Which;
+        root.Folder.Should().BeNull();
+        root.Items.Should().BeEmpty();
+        root.Folders.Should().ContainSingle();
+
+        (await folders.MoveAsync(ada, child, parentFolderId: null, ct)).Should().Be(UserDataStatus.Success);
+        (await folders.ListAsync(ada, rootA, ct))!.Folders.Should().NotContain(f => f.FolderId == child);
+        (await folders.ListAsync(ada, child, ct))!.Folders.Should().ContainSingle().Which.FolderId.Should().Be(grandchild);
+        (await folders.ListAsync(ada, folderId: null, ct))!.Folders.Count.Should().Be(2);
     }
 
     private static async Task CheckKeyAsync<TKey>(UserDataDatabase database, TKey key, CancellationToken cancellationToken)

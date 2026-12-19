@@ -86,9 +86,9 @@ If you are still on 4.x, review the [4.x to 5.0.0 changes](#migrating-from-4x-to
 - If you deploy the example Web API, update any custom wiring for the move to built-in dependency injection. The form-encoded `POST /api/token` still accepts password and refresh grants. For MFA accounts, handle HTTP 400 `mfa_required` and submit the returned challenge token through `POST /auth/login/mfa`, or switch to the JSON `/auth/*` flow. Plan for users to sign in again rather than carrying over refresh tokens from the old in-memory issuer. See the [HTTP contract](docs/auth-api.md).
 - When replacing the new package's default in-memory stores with a distributed cache, supply a shared `IAtomicMfaChallengeCache` via `AddDistributedCacheStores<TUser, TMfaCache>()`. Refresh rotation also needs a shared refresh-token store across instances, or use a database provider for both.
 
-### Adopt SQLite profiles or folders only if needed
+### Adopt user profiles or private folders only if needed
 
-Install `AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Sqlite` and apply the [profile or folder migration](docs/user-data.md#set-up-sqlite) after the standard SQLite Identity user table exists. Enable `Foreign Keys=True` on all connections writing to that database, including connections that delete users. Register each feature separately, resolve the owner from the authenticated local account, and supply a resolver for each type of folder shortcut. The package does not add routes or put profile data into JWTs.
+Install the ASP.NET Core persistence package for your database (`Sqlite`, `PostgreSql`, `MySql`, `MySqlConnector`, `Oracle`, or `SqlServer`) and apply the [profile or folder migration](docs/user-data.md#providers-and-migrations) after the Identity user table exists. On SQLite, enable `Foreign Keys=True` on all connections writing to that database, including connections that delete users. Register each feature separately, resolve the owner from the authenticated local account, and supply a resolver for each type of folder shortcut. None of the provider packages add routes or put profile data into JWTs.
 
 ## Migrating from 4.x to 5.0.0
 

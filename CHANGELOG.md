@@ -19,6 +19,7 @@
 - Programmatic `IJwtJwksProvider` (emitting public RFC 9964 `AKP`, `EC`, and `RSA` JWKs while stripping private material and symmetric keys) and an opt-in JWKS endpoint on `MapIdentityJwtApi` (`EnableJwksEndpoint`, `JwksPath`, `JwksKeyFilter`).
 - Configurable symmetric secret hashing (`TokenSecretHashAlgorithm`: `HMACSHA256`, `HMACSHA384`, `HMACSHA512`, `HMACSHA3_256`, `HMACSHA3_384`, `HMACSHA3_512`) with algorithm-versioned key IDs, backward-compatible verification of legacy 5.x bare key IDs, and configurable opaque token entropy (`OpaqueTokenByteCount`).
 - Store-backed **opaque (reference) bearer access tokens** (`AccessTokenFormat.Opaque`, `AccessTokenValidationMode`: `Automatic`/`JwtOnly`/`OpaqueOnly`/`JwtOrOpaque`) with `InMemory`, `DistributedCache`, `SqlServer`, and `Relational` (PostgreSQL, SQLite, MySQL, Oracle) persistence stores, full revocation integration, and expired-row cleanup.
+- Multi-database support for typed user profiles (`IUserProfileStore<TKey, TProfile>`) and private nested folders (`IUserFolderStore<TKey>`) across SQL Server, PostgreSQL, MySQL (`MySql.Data` and `MySqlConnector`), Oracle, and SQLite, including `UserDataKeyType`, `UserDataStoreOptions`, schema helpers, and bundled SQL migration scripts in every provider package.
 - Architecture Decision Record [`docs/adr/0001-defer-composite-mldsa-and-slh-dsa.md`](docs/adr/0001-defer-composite-mldsa-and-slh-dsa.md) documenting the deferral of Composite ML-DSA and SLH-DSA.
 
 See the [6.0.0 migration guide](MIGRATION.md#migrating-from-5x-to-600) for upgrade steps.

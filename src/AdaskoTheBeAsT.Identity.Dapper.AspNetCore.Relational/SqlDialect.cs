@@ -13,6 +13,8 @@ internal sealed class SqlDialect(
 
     public bool IsMySql => engine == SqlEngine.MySql;
 
+    public bool IsPostgreSql => engine == SqlEngine.PostgreSql;
+
     public string PayloadType => engine switch
     {
         SqlEngine.Oracle => "CLOB",

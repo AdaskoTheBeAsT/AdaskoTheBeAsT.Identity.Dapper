@@ -48,6 +48,8 @@
   <ItemGroup>
     <None Include="..\..\LICENSE" Pack="true" PackagePath="" />
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\db\SqlServer\IdentityUserProfiles.sql" Pack="true" PackagePath="sql/" />
+    <None Include="..\..\db\SqlServer\IdentityUserFolders.sql" Pack="true" PackagePath="sql/" />
   </ItemGroup>
 
 </Project>

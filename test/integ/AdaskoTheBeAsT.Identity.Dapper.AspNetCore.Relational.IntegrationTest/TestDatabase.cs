@@ -37,6 +37,8 @@ internal sealed class TestDatabase(
 {
     private const string GuidId = "f1c7e5cd-5162-4547-9550-ea22615d5190";
 
+    public string ConnectionString => connectionString;
+
     public string UserId => provider switch
     {
         "Oracle" or "PostgreSql" => GuidId,
