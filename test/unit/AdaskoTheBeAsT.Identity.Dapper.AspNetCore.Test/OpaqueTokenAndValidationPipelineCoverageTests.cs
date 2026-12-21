@@ -58,7 +58,7 @@ public sealed class OpaqueTokenAndValidationPipelineCoverageTests
         }
 
         var updated = await store.FindByHashAsync("hash-2", ct);
-        Assert.NotNull(updated);
+        updated.Should().NotBeNull();
         updated.ExpiresAtUtc.Should().Be(now.AddMinutes(16));
     }
 
@@ -101,7 +101,7 @@ public sealed class OpaqueTokenAndValidationPipelineCoverageTests
         var store = new InMemoryOpaqueAccessTokenStore(clock, MSOptions.Create(options));
         var handler = new OpaqueAccessTokenHandler(MSOptions.Create(options), hasher, store, clock);
 
-        var futureRaw = "oat_future_token_value";
+        const string futureRaw = "oat_future_token_value";
         await store.StoreAsync(
             CreateRecord(hasher.HashToken(futureRaw).HashHex, "jti-future", now.AddMinutes(5), now.AddMinutes(20)),
             ct);
@@ -118,7 +118,7 @@ public sealed class OpaqueTokenAndValidationPipelineCoverageTests
         futureResult.IsValid.Should().BeFalse();
         futureResult.Exception.Should().BeOfType<SecurityTokenNotYetValidException>();
 
-        var badIssuerRaw = "oat_bad_issuer_value";
+        const string badIssuerRaw = "oat_bad_issuer_value";
         await store.StoreAsync(
             CreateRecord(hasher.HashToken(badIssuerRaw).HashHex, "jti-iss", now, now.AddMinutes(10), issuer: "https://other.example.test"),
             ct);
@@ -150,7 +150,7 @@ public sealed class OpaqueTokenAndValidationPipelineCoverageTests
         var store = new InMemoryOpaqueAccessTokenStore(clock, MSOptions.Create(options));
         var handler = new OpaqueAccessTokenHandler(MSOptions.Create(options), hasher, store, clock);
 
-        var emptyAudRaw = "oat_empty_aud_value";
+        const string emptyAudRaw = "oat_empty_aud_value";
         await store.StoreAsync(
             CreateRecord(hasher.HashToken(emptyAudRaw).HashHex, "jti-noaud", now, now.AddMinutes(10), audiences: []),
             ct);
@@ -166,7 +166,7 @@ public sealed class OpaqueTokenAndValidationPipelineCoverageTests
         emptyAudResult.IsValid.Should().BeFalse();
         emptyAudResult.Exception.Should().BeOfType<SecurityTokenInvalidAudienceException>();
 
-        var singularAudRaw = "oat_singular_aud_value";
+        const string singularAudRaw = "oat_singular_aud_value";
         await store.StoreAsync(
             CreateRecord(hasher.HashToken(singularAudRaw).HashHex, "jti-aud", now, now.AddMinutes(10)),
             ct);
@@ -218,7 +218,7 @@ public sealed class OpaqueTokenAndValidationPipelineCoverageTests
             TestContext.Current.CancellationToken);
 
         var resolver = bearerOptions.TokenValidationParameters.IssuerSigningKeyResolver;
-        Assert.NotNull(resolver);
+        resolver.Should().NotBeNull();
         resolver(issued.AccessToken, securityToken: null, kid: "ec-1", bearerOptions.TokenValidationParameters)
             .Should().ContainSingle();
         resolver("not-a-jwt", securityToken: null, kid: "ec-1", bearerOptions.TokenValidationParameters)

@@ -9,6 +9,10 @@ namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Sqlite.DependencyInjection;
 
 public static class SqliteUserDataServiceCollectionExtensions
 {
+    private static readonly RelationalUserDataConnectionHooks ConnectionHooks = new(
+        SqliteUserDataSchema.EnableForeignKeysAsync,
+        SqliteUserDataSchema.BeginTransactionAsync);
+
     public static IServiceCollection AddSqliteUserProfiles<TKey, TProfile>(
         this IServiceCollection services,
         Func<TProfile, bool> validate,
@@ -33,8 +37,7 @@ public static class SqliteUserDataServiceCollectionExtensions
             schemaVersion,
             readOlderProfile,
             configure,
-            SqliteUserDataSchema.EnableForeignKeysAsync,
-            SqliteUserDataSchema.BeginTransactionAsync);
+            ConnectionHooks);
 
     public static IServiceCollection AddSqliteUserFolders<TKey>(this IServiceCollection services)
         where TKey : notnull =>
@@ -48,6 +51,5 @@ public static class SqliteUserDataServiceCollectionExtensions
             services,
             SqliteUserDataSchema.GetDialect(),
             configure,
-            SqliteUserDataSchema.EnableForeignKeysAsync,
-            SqliteUserDataSchema.BeginTransactionAsync);
+            ConnectionHooks);
 }

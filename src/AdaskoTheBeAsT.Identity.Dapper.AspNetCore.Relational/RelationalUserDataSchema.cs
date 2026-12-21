@@ -6,6 +6,8 @@ namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Relational;
 
 internal static class RelationalUserDataSchema
 {
+    private const string IfNotExistsClause = " IF NOT EXISTS";
+
     public static IReadOnlyList<string> BuildProfilesStatements(
         SqlDialect dialect,
         UserDataKeyType keyType = UserDataKeyType.Guid,
@@ -156,7 +158,7 @@ internal static class RelationalUserDataSchema
                 """;
         }
 
-        var conditional = dialect.IsOracle ? string.Empty : " IF NOT EXISTS";
+        var conditional = dialect.IsOracle ? string.Empty : IfNotExistsClause;
         var jsonType = dialect.IsOracle ? "JSON" : "JSONB";
         var revisionType = dialect.IsOracle ? "VARCHAR2(36)" : "VARCHAR(36)";
         var updatedAtType = dialect.IsOracle ? "NUMBER(19)" : "BIGINT";
@@ -209,7 +211,7 @@ internal static class RelationalUserDataSchema
                 """;
         }
 
-        var conditional = dialect.IsOracle ? string.Empty : " IF NOT EXISTS";
+        var conditional = dialect.IsOracle ? string.Empty : IfNotExistsClause;
         var idType = dialect.IsOracle ? "VARCHAR2(36)" : "VARCHAR(36)";
         var nameType = dialect.IsOracle ? "VARCHAR2(200 CHAR)" : "VARCHAR(200)";
         var selfFkModifier = dialect.IsOracle ? " DEFERRABLE INITIALLY DEFERRED" : string.Empty;
@@ -240,7 +242,7 @@ internal static class RelationalUserDataSchema
                 """;
         }
 
-        var conditional = dialect.IsOracle ? string.Empty : " IF NOT EXISTS";
+        var conditional = dialect.IsOracle ? string.Empty : IfNotExistsClause;
         var indexName = dialect.IsSqlite || dialect.IsOracle
             ? dialect.Table(config.SchemaName, indexRaw)
             : dialect.Quote(indexRaw);
@@ -285,7 +287,7 @@ internal static class RelationalUserDataSchema
                 """;
         }
 
-        var conditional = dialect.IsOracle ? string.Empty : " IF NOT EXISTS";
+        var conditional = dialect.IsOracle ? string.Empty : IfNotExistsClause;
         var idType = dialect.IsOracle ? "VARCHAR2(36)" : "VARCHAR(36)";
         var kindType = dialect.IsOracle ? "VARCHAR2(64 CHAR)" : "VARCHAR(64)";
         var keyType = dialect.IsOracle ? "VARCHAR2(256 CHAR)" : "VARCHAR(256)";

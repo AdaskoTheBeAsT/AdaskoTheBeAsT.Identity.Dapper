@@ -42,6 +42,8 @@ dotnet_diagnostic.CA2012.severity = warning
 dotnet_diagnostic.CA3075.severity = warning
 dotnet_diagnostic.CA5350.severity = warning
 dotnet_diagnostic.CA5351.severity = warning
+# Suppress ParallelChecker per-compilation timing telemetry while keeping concurrency diagnostics active.
+dotnet_diagnostic.ParallelCheckerInfo.severity = none
 # Organize usings
 dotnet_separate_import_directive_groups = false
 dotnet_sort_system_directives_first = true

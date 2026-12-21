@@ -265,7 +265,7 @@ public sealed class PostQuantumMlDsaTests
         var issued = await generator.GenerateAccessTokenAsync(
             new JwtTokenDescriptorContext("u-hsm", "s-hsm", ["pwd"], []),
             ct);
-        trackingProvider.SignCount.Should().BeGreaterThan(0);
+        trackingProvider.SignCount.Should().BePositive();
 
         var handler = new JsonWebTokenHandler { MapInboundClaims = false };
         var result = await handler.ValidateTokenAsync(
@@ -283,7 +283,7 @@ public sealed class PostQuantumMlDsaTests
                 IssuerSigningKeyResolver = (_, _, kid, _) => validator.ResolveValidationKeys(kid, JwtAlgorithmNames.HS256),
             });
         result.IsValid.Should().BeTrue();
-        trackingProvider.VerifyCount.Should().BeGreaterThan(0);
+        trackingProvider.VerifyCount.Should().BePositive();
     }
 
     [Fact]

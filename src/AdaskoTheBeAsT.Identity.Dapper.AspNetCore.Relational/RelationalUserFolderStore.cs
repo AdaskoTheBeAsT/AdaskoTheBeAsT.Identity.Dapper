@@ -305,10 +305,8 @@ internal sealed class RelationalUserFolderStore<TKey>(
 
     private Task<bool> WouldCreateCycleAsync(RelationalSession session, object owner, Guid folderId, Guid targetParentId)
     {
-        string sql;
-        if (database.Dialect.IsOracle)
-        {
-            sql = $"""
+        var sql = database.Dialect.IsOracle
+            ? $"""
                 WITH ancestors (FolderId) AS (
                     SELECT ParentFolderId
                     FROM {database.Config.FoldersTable}
@@ -321,11 +319,8 @@ internal sealed class RelationalUserFolderStore<TKey>(
                 )
                 CYCLE FolderId SET is_cycle TO '1' DEFAULT '0'
                 SELECT 1 FROM ancestors WHERE FolderId = @p2
-                """;
-        }
-        else
-        {
-            sql = $"""
+                """
+            : $"""
                 WITH RECURSIVE ancestors (FolderId) AS (
                     SELECT ParentFolderId
                     FROM {database.Config.FoldersTable}
@@ -338,7 +333,6 @@ internal sealed class RelationalUserFolderStore<TKey>(
                 )
                 SELECT 1 FROM ancestors WHERE FolderId = @p2
                 """;
-        }
 
         return RowExistsAsync(session, sql, owner, FormatId(targetParentId), FormatId(folderId));
     }

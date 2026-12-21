@@ -8,30 +8,43 @@ internal sealed partial class RelationalUserDataConfig
     private const int MaxSchemaLength = 63;
     private const int MaxTableLength = 48;
 
-    private RelationalUserDataConfig(
-        SqlDialect dialect,
-        string? schemaName,
-        string? identitySchemaName,
-        string identityUsersTableName,
-        string profilesTableName,
-        string foldersTableName,
-        string folderItemsTableName,
-        string? userIdColumnType,
-        Func<object, object>? userIdConverter)
+    private RelationalUserDataConfig(SqlDialect dialect, UserDataStoreOptions? options)
     {
+        ArgumentNullException.ThrowIfNull(dialect);
+
         Dialect = dialect;
-        SchemaName = schemaName;
-        IdentitySchemaName = identitySchemaName;
-        IdentityUsersTableName = identityUsersTableName;
-        ProfilesTableName = profilesTableName;
-        FoldersTableName = foldersTableName;
-        FolderItemsTableName = folderItemsTableName;
-        UserIdColumnType = userIdColumnType;
-        UserIdConverter = userIdConverter;
-        UsersTable = FormatTable(dialect, identitySchemaName, identityUsersTableName);
-        ProfilesTable = FormatTable(dialect, schemaName, profilesTableName);
-        FoldersTable = FormatTable(dialect, schemaName, foldersTableName);
-        FolderItemsTable = FormatTable(dialect, schemaName, folderItemsTableName);
+        var defaultSchema = dialect.IsPostgreSql ? "public" : null;
+        SchemaName = options?.SchemaName is null
+            ? defaultSchema
+            : NormalizeOptionalSchema(options.SchemaName, nameof(UserDataStoreOptions.SchemaName));
+        IdentitySchemaName = options?.IdentitySchemaName is null
+            ? SchemaName
+            : NormalizeOptionalSchema(options.IdentitySchemaName, nameof(UserDataStoreOptions.IdentitySchemaName));
+        IdentityUsersTableName = ResolveTableName(
+            options?.IdentityUsersTableName,
+            dialect.IsOracle ? "ASPNETUSERS" : "aspnetusers",
+            nameof(UserDataStoreOptions.IdentityUsersTableName));
+        ProfilesTableName = ResolveTableName(
+            options?.ProfilesTableName,
+            dialect.IsOracle ? "IDENTITY_USER_PROFILES" : "identity_user_profiles",
+            nameof(UserDataStoreOptions.ProfilesTableName));
+        FoldersTableName = ResolveTableName(
+            options?.FoldersTableName,
+            dialect.IsOracle ? "IDENTITY_USER_FOLDERS" : "identity_user_folders",
+            nameof(UserDataStoreOptions.FoldersTableName));
+        FolderItemsTableName = ResolveTableName(
+            options?.FolderItemsTableName,
+            dialect.IsOracle ? "IDENTITY_FOLDER_ITEMS" : "identity_folder_items",
+            nameof(UserDataStoreOptions.FolderItemsTableName));
+        UserIdColumnType = UserDataStoreHelper.NormalizeColumnType(
+            options?.UserIdColumnType,
+            ColumnTypePattern,
+            nameof(UserDataStoreOptions.UserIdColumnType));
+        UserIdConverter = options?.UserIdConverter;
+        UsersTable = FormatTable(dialect, IdentitySchemaName, IdentityUsersTableName);
+        ProfilesTable = FormatTable(dialect, SchemaName, ProfilesTableName);
+        FoldersTable = FormatTable(dialect, SchemaName, FoldersTableName);
+        FolderItemsTable = FormatTable(dialect, SchemaName, FolderItemsTableName);
     }
 
     public SqlDialect Dialect { get; }
@@ -69,50 +82,8 @@ internal sealed partial class RelationalUserDataConfig
         matchTimeoutMilliseconds: 1000)]
     private static partial Regex ColumnTypePattern { get; }
 
-    public static RelationalUserDataConfig Create(SqlDialect dialect, UserDataStoreOptions? options)
-    {
-        ArgumentNullException.ThrowIfNull(dialect);
-
-        var defaultSchema = dialect.IsPostgreSql ? "public" : null;
-        var schemaName = options?.SchemaName is null
-            ? defaultSchema
-            : NormalizeOptionalSchema(options.SchemaName, nameof(UserDataStoreOptions.SchemaName));
-        var identitySchemaName = options?.IdentitySchemaName is null
-            ? schemaName
-            : NormalizeOptionalSchema(options.IdentitySchemaName, nameof(UserDataStoreOptions.IdentitySchemaName));
-
-        var identityUsersTable = ResolveTableName(
-            options?.IdentityUsersTableName,
-            dialect.IsOracle ? "ASPNETUSERS" : "aspnetusers",
-            nameof(UserDataStoreOptions.IdentityUsersTableName));
-        var profilesTable = ResolveTableName(
-            options?.ProfilesTableName,
-            dialect.IsOracle ? "IDENTITY_USER_PROFILES" : "identity_user_profiles",
-            nameof(UserDataStoreOptions.ProfilesTableName));
-        var foldersTable = ResolveTableName(
-            options?.FoldersTableName,
-            dialect.IsOracle ? "IDENTITY_USER_FOLDERS" : "identity_user_folders",
-            nameof(UserDataStoreOptions.FoldersTableName));
-        var folderItemsTable = ResolveTableName(
-            options?.FolderItemsTableName,
-            dialect.IsOracle ? "IDENTITY_FOLDER_ITEMS" : "identity_folder_items",
-            nameof(UserDataStoreOptions.FolderItemsTableName));
-
-        var columnType = UserDataStoreHelper.NormalizeColumnType(
-            options?.UserIdColumnType,
-            ColumnTypePattern,
-            nameof(UserDataStoreOptions.UserIdColumnType));
-        return new RelationalUserDataConfig(
-            dialect,
-            schemaName,
-            identitySchemaName,
-            identityUsersTable,
-            profilesTable,
-            foldersTable,
-            folderItemsTable,
-            columnType,
-            options?.UserIdConverter);
-    }
+    public static RelationalUserDataConfig Create(SqlDialect dialect, UserDataStoreOptions? options) =>
+        new(dialect, options);
 
     public object ConvertUserKey<TKey>(TKey key)
         where TKey : notnull

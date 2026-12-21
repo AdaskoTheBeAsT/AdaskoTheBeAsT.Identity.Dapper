@@ -222,8 +222,8 @@ public sealed class OptionsDiAndAuthServiceCoverageTests
             ct);
         loginResp.StatusCode.Should().Be(HttpStatusCode.OK);
         var login = await loginResp.Content.ReadFromJsonAsync<JwtLoginResponse>(ct);
-        Assert.NotNull(login);
-        Assert.NotNull(login.AccessToken);
+        login.Should().NotBeNull();
+        login.AccessToken.Should().NotBeNull();
 
         using var badScopeReq = new HttpRequestMessage(HttpMethod.Post, "/auth/revoke")
         {
@@ -259,12 +259,12 @@ public sealed class OptionsDiAndAuthServiceCoverageTests
 
         await harness.SeedUserAsync("resend-user", "Secret123!", "resend-user@example.test");
         var initialLogin = await LoginAsync(harness.Client, "resend-user", "Secret123!", ct);
-        Assert.NotNull(initialLogin.AccessToken);
+        initialLogin.AccessToken.Should().NotBeNull();
 
         var recoveryCode = await EnrollAuthenticatorAsync(harness, initialLogin.AccessToken, ct);
 
         var mfaChallenge = await LoginAsync(harness.Client, "resend-user", "Secret123!", ct);
-        Assert.NotNull(mfaChallenge.MfaChallengeToken);
+        mfaChallenge.MfaChallengeToken.Should().NotBeNull();
 
         using var mfaComplete = await harness.Client.PostAsJsonAsync(
             "/auth/login/mfa",
@@ -277,13 +277,13 @@ public sealed class OptionsDiAndAuthServiceCoverageTests
             ct);
         mfaComplete.StatusCode.Should().Be(HttpStatusCode.OK);
         var mfaSession = await mfaComplete.Content.ReadFromJsonAsync<JwtLoginResponse>(ct);
-        Assert.NotNull(mfaSession);
-        Assert.NotNull(mfaSession.AccessToken);
+        mfaSession.Should().NotBeNull();
+        mfaSession.AccessToken.Should().NotBeNull();
 
         await EnableEmailMfaAsync(harness, mfaSession.AccessToken, ct);
 
         var resendChallenge = await LoginAsync(harness.Client, "resend-user", "Secret123!", ct);
-        Assert.NotNull(resendChallenge.MfaChallengeToken);
+        resendChallenge.MfaChallengeToken.Should().NotBeNull();
 
         using var firstResend = await harness.Client.PostAsJsonAsync(
             "/auth/login/mfa/resend",
@@ -338,9 +338,9 @@ public sealed class OptionsDiAndAuthServiceCoverageTests
             TestContext.Current.CancellationToken);
 
         result.Succeeded.Should().BeTrue();
-        Assert.NotNull(captured);
+        captured.Should().NotBeNull();
         captured.Id.Should().NotBeNullOrWhiteSpace();
-        Assert.NotNull(result.Value);
+        result.Value.Should().NotBeNull();
         result.Value.UserId.Should().Be(captured.Id);
     }
 
@@ -356,7 +356,7 @@ public sealed class OptionsDiAndAuthServiceCoverageTests
             ct);
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var payload = await response.Content.ReadFromJsonAsync<JwtLoginResponse>(ct);
-        Assert.NotNull(payload);
+        payload.Should().NotBeNull();
         return payload;
     }
 
@@ -373,7 +373,7 @@ public sealed class OptionsDiAndAuthServiceCoverageTests
         using var setupResp = await harness.Client.SendAsync(setupReq, ct);
         setupResp.StatusCode.Should().Be(HttpStatusCode.OK);
         var setup = await setupResp.Content.ReadFromJsonAsync<JwtMfaAuthenticatorSetupResponse>(ct);
-        Assert.NotNull(setup);
+        setup.Should().NotBeNull();
 
         var totp = Rfc6238TestHelper.ComputeTotp(setup.SharedKey, harness.TimeProvider.GetUtcNow());
         using var confirmReq = new HttpRequestMessage(HttpMethod.Post, "/auth/mfa/authenticator/confirm")
@@ -384,7 +384,7 @@ public sealed class OptionsDiAndAuthServiceCoverageTests
         using var confirmResp = await harness.Client.SendAsync(confirmReq, ct);
         confirmResp.StatusCode.Should().Be(HttpStatusCode.OK);
         var confirm = await confirmResp.Content.ReadFromJsonAsync<JwtMfaAuthenticatorConfirmResponse>(ct);
-        Assert.NotNull(confirm);
+        confirm.Should().NotBeNull();
         return confirm.RecoveryCodes[0];
     }
 
@@ -401,8 +401,8 @@ public sealed class OptionsDiAndAuthServiceCoverageTests
         using var initResp = await harness.Client.SendAsync(initReq, ct);
         initResp.StatusCode.Should().Be(HttpStatusCode.OK);
         var init = await initResp.Content.ReadFromJsonAsync<JwtMfaMethodUpdateResponse>(ct);
-        Assert.NotNull(init);
-        Assert.NotNull(harness.CodeSender.LastSent);
+        init.Should().NotBeNull();
+        harness.CodeSender.LastSent.Should().NotBeNull();
 
         using var confirmReq = new HttpRequestMessage(HttpMethod.Post, "/auth/mfa/methods")
         {

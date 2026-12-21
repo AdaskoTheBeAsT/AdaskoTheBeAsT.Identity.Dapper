@@ -71,7 +71,7 @@ public sealed class HmacTokenSecretHasher : ITokenSecretHasher
         string logicalKeyId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(logicalKeyId);
-        return string.Concat(GetAlgorithmPrefix(algorithm), ":", logicalKeyId);
+        return $"{GetAlgorithmPrefix(algorithm)}:{logicalKeyId}";
     }
 
     public string GenerateOpaqueToken(int? byteCount = null)

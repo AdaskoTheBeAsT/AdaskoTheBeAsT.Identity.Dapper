@@ -250,16 +250,13 @@ public sealed class IdentityJwtValidationOptionsValidator : IValidateOptions<Ide
         bool requireActiveSigningKey,
         List<string> failures)
     {
-        var issuerUsesJwt = options is IdentityJwtOptions { AccessTokenFormat: AccessTokenFormat.Jwt };
-        var needsValidationKeys = effectiveMode is AccessTokenValidationMode.JwtOnly or AccessTokenValidationMode.JwtOrOpaque;
-        var requireSigningKeys = !options.UseCustomKeyProviders && (issuerUsesJwt || needsValidationKeys);
         var requireActive = requireActiveSigningKey &&
                             !options.UseCustomKeyProviders &&
                             (options is not IdentityJwtOptions iss || iss.AccessTokenFormat == AccessTokenFormat.Jwt);
 
         if (options.SigningKeys.Count == 0)
         {
-            if (requireSigningKeys)
+            if (RequiresSigningKeys(options, effectiveMode))
             {
                 failures.Add(
                     "At least one JwtSigningKey must be configured in SigningKeys (or enable UseCustomKeyProviders when supplying custom key providers).");
@@ -269,41 +266,52 @@ public sealed class IdentityJwtValidationOptionsValidator : IValidateOptions<Ide
         }
 
         var seenKids = new HashSet<string>(StringComparer.Ordinal);
-        var activeCount = 0;
-
-        foreach (var key in options.SigningKeys)
-        {
-            if (key == null)
-            {
-                failures.Add("SigningKeys cannot contain null entries.");
-                continue;
-            }
-
-            if (string.IsNullOrWhiteSpace(key.Kid))
-            {
-                failures.Add("Every SigningKey must specify a non-empty Kid.");
-                continue;
-            }
-
-            if (!seenKids.Add(key.Kid))
-            {
-                failures.Add($"Duplicate SigningKey Kid '{key.Kid}' is not allowed.");
-            }
-
-            if (key.IsActiveSigningKey)
-            {
-                activeCount++;
-            }
-
-            key.Validate(
-                requirePrivateKey: requireActive && key.IsActiveSigningKey,
-                isDevelopment,
-                failures);
-        }
+        var activeCount = options.SigningKeys.Count(
+            key => ValidateSigningKeyEntry(key, seenKids, requireActive, isDevelopment, failures));
 
         if (requireActive && activeCount == 0)
         {
             failures.Add("At least one SigningKey must have IsActiveSigningKey = true.");
         }
+    }
+
+    private static bool RequiresSigningKeys(
+        IdentityJwtValidationOptions options,
+        AccessTokenValidationMode effectiveMode)
+    {
+        var issuerUsesJwt = options is IdentityJwtOptions { AccessTokenFormat: AccessTokenFormat.Jwt };
+        var needsValidationKeys = effectiveMode is AccessTokenValidationMode.JwtOnly or AccessTokenValidationMode.JwtOrOpaque;
+        return !options.UseCustomKeyProviders && (issuerUsesJwt || needsValidationKeys);
+    }
+
+    private static bool ValidateSigningKeyEntry(
+        JwtSigningKey? key,
+        HashSet<string> seenKids,
+        bool requireActive,
+        bool isDevelopment,
+        List<string> failures)
+    {
+        if (key == null)
+        {
+            failures.Add("SigningKeys cannot contain null entries.");
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(key.Kid))
+        {
+            failures.Add("Every SigningKey must specify a non-empty Kid.");
+            return false;
+        }
+
+        if (!seenKids.Add(key.Kid))
+        {
+            failures.Add($"Duplicate SigningKey Kid '{key.Kid}' is not allowed.");
+        }
+
+        key.Validate(
+            requirePrivateKey: requireActive && key.IsActiveSigningKey,
+            isDevelopment,
+            failures);
+        return key.IsActiveSigningKey;
     }
 }

@@ -52,10 +52,13 @@ public sealed class JwtTokenGenerator : IJwtTokenGenerator
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(GenerateAccessToken(context));
+        return Task.FromResult(GenerateAccessTokenCore(context));
     }
 
-    public IssuedAccessToken GenerateAccessToken(JwtTokenDescriptorContext context)
+    public IssuedAccessToken GenerateAccessToken(JwtTokenDescriptorContext context) =>
+        GenerateAccessTokenCore(context);
+
+    private IssuedAccessToken GenerateAccessTokenCore(JwtTokenDescriptorContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (string.IsNullOrWhiteSpace(context.UserId))

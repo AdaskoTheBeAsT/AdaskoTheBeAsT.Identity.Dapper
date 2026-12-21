@@ -40,7 +40,7 @@ public sealed partial class UserDataStoreHelperAndFolderBaseTests
         var nullConverterAct = () => UserDataStoreHelper.ConvertUserKey(id, _ => null!);
         nullConverterAct.Should().Throw<InvalidOperationException>();
 
-        UserDataStoreHelper.NormalizeColumnType(null, SimpleColumnTypePattern, "UserIdColumnType").Should().BeNull();
+        UserDataStoreHelper.NormalizeColumnType(value: null, SimpleColumnTypePattern, "UserIdColumnType").Should().BeNull();
         UserDataStoreHelper.NormalizeColumnType("  VARCHAR(64)  ", SimpleColumnTypePattern, "UserIdColumnType").Should().Be("VARCHAR(64)");
 
         var emptyAct = () => UserDataStoreHelper.NormalizeColumnType("   ", SimpleColumnTypePattern, "UserIdColumnType");
@@ -62,7 +62,7 @@ public sealed partial class UserDataStoreHelperAndFolderBaseTests
         var allowed = new FolderItem(new EntityReference("doc", "ok"), DateTimeOffset.UtcNow);
         var denied = new FolderItem(new EntityReference("doc", "secret"), DateTimeOffset.UtcNow);
         var unknownKind = new FolderItem(new EntityReference("other", "x"), DateTimeOffset.UtcNow);
-        var contents = new FolderContents(new UserFolder(folderId, null, "Root"), [], [allowed, denied, unknownKind]);
+        var contents = new FolderContents(new UserFolder(folderId, ParentFolderId: null, "Root"), [], [allowed, denied, unknownKind]);
 
         var store = new StubUserFolderStore(
             [new StubFolderEntityResolver("doc", (_, key) => string.Equals(key, "ok", StringComparison.Ordinal))],
@@ -75,10 +75,10 @@ public sealed partial class UserDataStoreHelperAndFolderBaseTests
         var nullStore = new StubUserFolderStore([], contentsToReturn: null);
         (await nullStore.ListAsync(owner, folderId, ct)).Should().BeNull();
 
-        (await store.CreateAsync(owner, null, " ", ct)).Status.Should().Be(UserDataStatus.InvalidInput);
-        (await store.CreateAsync(owner, null, new string('a', 201), ct)).Status.Should().Be(UserDataStatus.InvalidInput);
-        (await store.CreateAsync(owner, null, "bad\0name", ct)).Status.Should().Be(UserDataStatus.InvalidInput);
-        (await store.CreateAsync(owner, null, "  Trimmed  ", ct)).Status.Should().Be(UserDataStatus.Success);
+        (await store.CreateAsync(owner, parentFolderId: null, " ", ct)).Status.Should().Be(UserDataStatus.InvalidInput);
+        (await store.CreateAsync(owner, parentFolderId: null, new string('a', 201), ct)).Status.Should().Be(UserDataStatus.InvalidInput);
+        (await store.CreateAsync(owner, parentFolderId: null, "bad\0name", ct)).Status.Should().Be(UserDataStatus.InvalidInput);
+        (await store.CreateAsync(owner, parentFolderId: null, "  Trimmed  ", ct)).Status.Should().Be(UserDataStatus.Success);
         store.LastCreatedName.Should().Be("Trimmed");
 
         (await store.RenameAsync(owner, folderId, " ", ct)).Should().Be(UserDataStatus.InvalidInput);

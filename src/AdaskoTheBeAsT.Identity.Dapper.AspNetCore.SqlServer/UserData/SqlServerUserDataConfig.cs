@@ -10,28 +10,49 @@ internal sealed partial class SqlServerUserDataConfig
     private const int MaxSchemaLength = 63;
     private const int MaxTableLength = 48;
 
-    private SqlServerUserDataConfig(
-        string schemaName,
-        string identitySchemaName,
-        string identityUsersTableName,
-        string profilesTableName,
-        string foldersTableName,
-        string folderItemsTableName,
-        string? userIdColumnType,
-        Func<object, object>? userIdConverter)
+    private SqlServerUserDataConfig(UserDataStoreOptions? options)
     {
-        SchemaName = schemaName;
-        IdentitySchemaName = identitySchemaName;
-        IdentityUsersTableName = identityUsersTableName;
-        ProfilesTableName = profilesTableName;
-        FoldersTableName = foldersTableName;
-        FolderItemsTableName = folderItemsTableName;
-        UserIdColumnType = userIdColumnType;
-        UserIdConverter = userIdConverter;
-        UsersTable = SqlIdentifierValidator.QuoteQualifiedTable(identitySchemaName, identityUsersTableName);
-        ProfilesTable = SqlIdentifierValidator.QuoteQualifiedTable(schemaName, profilesTableName);
-        FoldersTable = SqlIdentifierValidator.QuoteQualifiedTable(schemaName, foldersTableName);
-        FolderItemsTable = SqlIdentifierValidator.QuoteQualifiedTable(schemaName, folderItemsTableName);
+        SchemaName = ResolveIdentifier(
+            options?.SchemaName,
+            "dbo",
+            MaxSchemaLength,
+            nameof(UserDataStoreOptions.SchemaName));
+        IdentitySchemaName = options?.IdentitySchemaName is null
+            ? SchemaName
+            : ResolveIdentifier(
+                options.IdentitySchemaName,
+                SchemaName,
+                MaxSchemaLength,
+                nameof(UserDataStoreOptions.IdentitySchemaName));
+        IdentityUsersTableName = ResolveIdentifier(
+            options?.IdentityUsersTableName,
+            "AspNetUsers",
+            MaxTableLength,
+            nameof(UserDataStoreOptions.IdentityUsersTableName));
+        ProfilesTableName = ResolveIdentifier(
+            options?.ProfilesTableName,
+            "IdentityUserProfiles",
+            MaxTableLength,
+            nameof(UserDataStoreOptions.ProfilesTableName));
+        FoldersTableName = ResolveIdentifier(
+            options?.FoldersTableName,
+            "IdentityUserFolders",
+            MaxTableLength,
+            nameof(UserDataStoreOptions.FoldersTableName));
+        FolderItemsTableName = ResolveIdentifier(
+            options?.FolderItemsTableName,
+            "IdentityFolderItems",
+            MaxTableLength,
+            nameof(UserDataStoreOptions.FolderItemsTableName));
+        UserIdColumnType = UserDataStoreHelper.NormalizeColumnType(
+            options?.UserIdColumnType,
+            ColumnTypePattern,
+            nameof(UserDataStoreOptions.UserIdColumnType));
+        UserIdConverter = options?.UserIdConverter;
+        UsersTable = SqlIdentifierValidator.QuoteQualifiedTable(IdentitySchemaName, IdentityUsersTableName);
+        ProfilesTable = SqlIdentifierValidator.QuoteQualifiedTable(SchemaName, ProfilesTableName);
+        FoldersTable = SqlIdentifierValidator.QuoteQualifiedTable(SchemaName, FoldersTableName);
+        FolderItemsTable = SqlIdentifierValidator.QuoteQualifiedTable(SchemaName, FolderItemsTableName);
     }
 
     public string SchemaName { get; }
@@ -64,55 +85,8 @@ internal sealed partial class SqlServerUserDataConfig
         matchTimeoutMilliseconds: 1000)]
     private static partial Regex ColumnTypePattern { get; }
 
-    public static SqlServerUserDataConfig Create(UserDataStoreOptions? options)
-    {
-        var schemaName = ResolveIdentifier(
-            options?.SchemaName,
-            "dbo",
-            MaxSchemaLength,
-            nameof(UserDataStoreOptions.SchemaName));
-        var identitySchemaName = options?.IdentitySchemaName is null
-            ? schemaName
-            : ResolveIdentifier(
-                options.IdentitySchemaName,
-                schemaName,
-                MaxSchemaLength,
-                nameof(UserDataStoreOptions.IdentitySchemaName));
-        var identityUsersTable = ResolveIdentifier(
-            options?.IdentityUsersTableName,
-            "AspNetUsers",
-            MaxTableLength,
-            nameof(UserDataStoreOptions.IdentityUsersTableName));
-        var profilesTable = ResolveIdentifier(
-            options?.ProfilesTableName,
-            "IdentityUserProfiles",
-            MaxTableLength,
-            nameof(UserDataStoreOptions.ProfilesTableName));
-        var foldersTable = ResolveIdentifier(
-            options?.FoldersTableName,
-            "IdentityUserFolders",
-            MaxTableLength,
-            nameof(UserDataStoreOptions.FoldersTableName));
-        var folderItemsTable = ResolveIdentifier(
-            options?.FolderItemsTableName,
-            "IdentityFolderItems",
-            MaxTableLength,
-            nameof(UserDataStoreOptions.FolderItemsTableName));
-        var columnType = UserDataStoreHelper.NormalizeColumnType(
-            options?.UserIdColumnType,
-            ColumnTypePattern,
-            nameof(UserDataStoreOptions.UserIdColumnType));
-
-        return new SqlServerUserDataConfig(
-            schemaName,
-            identitySchemaName,
-            identityUsersTable,
-            profilesTable,
-            foldersTable,
-            folderItemsTable,
-            columnType,
-            options?.UserIdConverter);
-    }
+    public static SqlServerUserDataConfig Create(UserDataStoreOptions? options) =>
+        new(options);
 
     public object ConvertUserKey<TKey>(TKey key)
         where TKey : notnull =>
@@ -120,12 +94,7 @@ internal sealed partial class SqlServerUserDataConfig
 
     public string ResolveUserIdColumnType(UserDataKeyType keyType)
     {
-        if (UserIdColumnType is not null)
-        {
-            return UserIdColumnType;
-        }
-
-        return keyType switch
+        return UserIdColumnType ?? keyType switch
         {
             UserDataKeyType.Guid => "UNIQUEIDENTIFIER",
             UserDataKeyType.String => "NVARCHAR(450)",

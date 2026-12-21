@@ -15,8 +15,7 @@ internal static class RelationalUserDataRegistration
         int schemaVersion,
         Func<int, JsonElement, TProfile>? readOlderProfile,
         Action<UserDataStoreOptions>? configure,
-        Func<DbConnection, CancellationToken, Task>? afterOpen = null,
-        Func<DbConnection, bool, CancellationToken, Task<DbTransaction>>? beginTransaction = null)
+        RelationalUserDataConnectionHooks? connectionHooks = null)
         where TConnection : DbConnection
         where TKey : notnull
         where TProfile : class
@@ -28,7 +27,7 @@ internal static class RelationalUserDataRegistration
         var config = RelationalUserDataConfig.Create(dialect, UserDataStoreHelper.BuildOptions(configure));
         return services.AddScoped<IUserProfileStore<TKey, TProfile>>(provider =>
             new RelationalUserProfileStore<TKey, TProfile>(
-                CreateDatabase<TConnection>(provider, config, afterOpen, beginTransaction),
+                CreateDatabase<TConnection>(provider, config, connectionHooks),
                 validate,
                 schemaVersion,
                 readOlderProfile));
@@ -38,8 +37,7 @@ internal static class RelationalUserDataRegistration
         IServiceCollection services,
         SqlDialect dialect,
         Action<UserDataStoreOptions>? configure,
-        Func<DbConnection, CancellationToken, Task>? afterOpen = null,
-        Func<DbConnection, bool, CancellationToken, Task<DbTransaction>>? beginTransaction = null)
+        RelationalUserDataConnectionHooks? connectionHooks = null)
         where TConnection : DbConnection
         where TKey : notnull
     {
@@ -48,18 +46,21 @@ internal static class RelationalUserDataRegistration
         var config = RelationalUserDataConfig.Create(dialect, UserDataStoreHelper.BuildOptions(configure));
         return services.AddScoped<IUserFolderStore<TKey>>(provider =>
             new RelationalUserFolderStore<TKey>(
-                CreateDatabase<TConnection>(provider, config, afterOpen, beginTransaction),
+                CreateDatabase<TConnection>(provider, config, connectionHooks),
                 provider.GetRequiredService<IEnumerable<IFolderEntityResolver<TKey>>>()));
     }
 
     private static RelationalUserDataDatabase CreateDatabase<TConnection>(
         IServiceProvider provider,
         RelationalUserDataConfig config,
-        Func<DbConnection, CancellationToken, Task>? afterOpen,
-        Func<DbConnection, bool, CancellationToken, Task<DbTransaction>>? beginTransaction)
+        RelationalUserDataConnectionHooks? connectionHooks)
         where TConnection : DbConnection
     {
         var connectionProvider = provider.GetRequiredService<IIdentityDbConnectionProvider<TConnection>>();
-        return new RelationalUserDataDatabase(connectionProvider.Provide, config, afterOpen, beginTransaction);
+        return new RelationalUserDataDatabase(
+            connectionProvider.Provide,
+            config,
+            connectionHooks?.AfterOpen,
+            connectionHooks?.BeginTransaction);
     }
 }

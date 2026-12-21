@@ -26,6 +26,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
     private const string InvalidRequestError = "invalid_request";
     private const string InvalidGrantError = "invalid_grant";
     private const string InvalidMfaChallengeError = "invalid_mfa_challenge";
+    private const string LogoutReason = "Logout";
 
     private const int MaxCredentialLength = 256;
 
@@ -847,18 +848,18 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
 
         if (!string.IsNullOrWhiteSpace(sessionId))
         {
-            await _refreshTokenStore.RevokeSessionAsync(sessionId, nowUtc, "Logout", cancellationToken).ConfigureAwait(false);
-            await _opaqueAccessTokenStore.RevokeSessionAsync(sessionId, nowUtc, "Logout", cancellationToken).ConfigureAwait(false);
+            await _refreshTokenStore.RevokeSessionAsync(sessionId, nowUtc, LogoutReason, cancellationToken).ConfigureAwait(false);
+            await _opaqueAccessTokenStore.RevokeSessionAsync(sessionId, nowUtc, LogoutReason, cancellationToken).ConfigureAwait(false);
             await _revocationStore.RevokeAsync(
-                    new TokenRevocationEntry(options.Issuer, RevocationSubjectType.SessionId, sessionId, nowUtc, sessionRetentionUtc, RevokedBeforeUtc: null, "Logout"),
+                    new TokenRevocationEntry(options.Issuer, RevocationSubjectType.SessionId, sessionId, nowUtc, sessionRetentionUtc, RevokedBeforeUtc: null, LogoutReason),
                     cancellationToken)
                 .ConfigureAwait(false);
         }
         else if (!string.IsNullOrWhiteSpace(jti))
         {
-            await _opaqueAccessTokenStore.RevokeByJwtIdAsync(jti, nowUtc, "Logout", cancellationToken).ConfigureAwait(false);
+            await _opaqueAccessTokenStore.RevokeByJwtIdAsync(jti, nowUtc, LogoutReason, cancellationToken).ConfigureAwait(false);
             await _revocationStore.RevokeAsync(
-                    new TokenRevocationEntry(options.Issuer, RevocationSubjectType.Jti, jti, nowUtc, sessionRetentionUtc, RevokedBeforeUtc: null, "Logout"),
+                    new TokenRevocationEntry(options.Issuer, RevocationSubjectType.Jti, jti, nowUtc, sessionRetentionUtc, RevokedBeforeUtc: null, LogoutReason),
                     cancellationToken)
                 .ConfigureAwait(false);
         }

@@ -143,38 +143,21 @@ public sealed class MlDsaSigningKey : JwtSigningKey
             count++;
         }
 
-        if (PrivateSeed is { Length: > 0 } || !string.IsNullOrWhiteSpace(PrivateSeedBase64Url))
-        {
-            if (PrivateSeed is { Length: > 0 } && !string.IsNullOrWhiteSpace(PrivateSeedBase64Url))
-            {
-                throw new InvalidOperationException(
-                    $"JWT key '{Kid}' cannot specify both PrivateSeed and PrivateSeedBase64Url.");
-            }
-
-            count++;
-        }
-
-        if (PublicKey is { Length: > 0 } || !string.IsNullOrWhiteSpace(PublicKeyBase64Url))
-        {
-            if (PublicKey is { Length: > 0 } && !string.IsNullOrWhiteSpace(PublicKeyBase64Url))
-            {
-                throw new InvalidOperationException(
-                    $"JWT key '{Kid}' cannot specify both PublicKey and PublicKeyBase64Url.");
-            }
-
-            count++;
-        }
-
-        if (Jwk != null || !string.IsNullOrWhiteSpace(JwkJson))
-        {
-            if (Jwk != null && !string.IsNullOrWhiteSpace(JwkJson))
-            {
-                throw new InvalidOperationException(
-                    $"JWT key '{Kid}' cannot specify both Jwk and JwkJson.");
-            }
-
-            count++;
-        }
+        count += CountExclusivePair(
+            PrivateSeed is { Length: > 0 },
+            !string.IsNullOrWhiteSpace(PrivateSeedBase64Url),
+            nameof(PrivateSeed),
+            nameof(PrivateSeedBase64Url));
+        count += CountExclusivePair(
+            PublicKey is { Length: > 0 },
+            !string.IsNullOrWhiteSpace(PublicKeyBase64Url),
+            nameof(PublicKey),
+            nameof(PublicKeyBase64Url));
+        count += CountExclusivePair(
+            Jwk != null,
+            !string.IsNullOrWhiteSpace(JwkJson),
+            nameof(Jwk),
+            nameof(JwkJson));
 
         if (Certificate != null)
         {
@@ -182,6 +165,21 @@ public sealed class MlDsaSigningKey : JwtSigningKey
         }
 
         return count;
+    }
+
+    private int CountExclusivePair(
+        bool hasPrimary,
+        bool hasAlternate,
+        string primaryName,
+        string alternateName)
+    {
+        if (hasPrimary && hasAlternate)
+        {
+            throw new InvalidOperationException(
+                $"JWT key '{Kid}' cannot specify both {primaryName} and {alternateName}.");
+        }
+
+        return hasPrimary || hasAlternate ? 1 : 0;
     }
 
     private MLDsa ImportKeyMaterial(

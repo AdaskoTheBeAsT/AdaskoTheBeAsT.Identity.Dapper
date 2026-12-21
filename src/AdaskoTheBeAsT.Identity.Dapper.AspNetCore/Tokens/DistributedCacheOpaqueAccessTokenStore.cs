@@ -92,7 +92,7 @@ public sealed class DistributedCacheOpaqueAccessTokenStore : IOpaqueAccessTokenS
         }
 
         var existing = await FindByHashAsync(tokenHash, cancellationToken).ConfigureAwait(false);
-        if (existing == null || existing.RevokedAtUtc.HasValue)
+        if (existing is not { RevokedAtUtc: null })
         {
             return false;
         }
