@@ -1,8 +1,10 @@
+using System.Data;
 using System.Globalization;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Refresh;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.IntegrationTest.Fixtures;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer.Options;
 using AwesomeAssertions;
+using Dapper;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
@@ -119,6 +121,96 @@ public sealed class SqlServerRefreshTokenStoreIntegrationTests(SqlServerJwtFixtu
             SchemaName = SqlServerJwtFixture.CustomSchemaName,
         };
         validator.Validate(name: null, factoryConfigured).Succeeded.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task RotateRetriesSqlDeadlockWithoutBlockingOnFakeTimeProviderAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var now = new DateTimeOffset(2026, 11, 10, 13, 30, 0, TimeSpan.Zero);
+        await using var scope = fixture.CreateStoreScope(new FakeTimeProvider(now));
+
+        var sessionId = $"sid-deadlock-{Guid.NewGuid():N}";
+        var userId = Guid.NewGuid().ToString("D");
+
+        // Keep consumedHash < activeHash in clustered index order so RotateAsync acquires consumedHash
+        // before blocking on activeHash during session revocation, forming a deterministic deadlock cycle.
+        var consumedHash = $"00-{SqlHashHelper.Sha256Hex($"rt-dl-a-{sessionId}")}";
+        var activeHash = $"zz-{SqlHashHelper.Sha256Hex($"rt-dl-b-{sessionId}")}";
+
+        await scope.RefreshStore.StoreAsync(
+            BuildRecord(consumedHash, sessionId, userId, now) with { ConsumedAtUtc = now, ReplacedByTokenHash = activeHash },
+            ct);
+        await scope.RefreshStore.StoreAsync(
+            BuildRecord(activeHash, sessionId, userId, now),
+            ct);
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(30));
+        var boundedCt = timeoutCts.Token;
+
+        await using var blockerConnection = new SqlConnection(fixture.ConnectionString);
+        await blockerConnection.OpenAsync(boundedCt);
+        await blockerConnection.ExecuteAsync(new CommandDefinition("SET DEADLOCK_PRIORITY HIGH;", cancellationToken: boundedCt));
+
+        await using var blockerTransaction = await blockerConnection.BeginTransactionAsync(IsolationLevel.ReadCommitted, boundedCt);
+        var blockerSpid = await blockerConnection.ExecuteScalarAsync<int>(
+            new CommandDefinition("SELECT @@SPID;", transaction: blockerTransaction, cancellationToken: boundedCt));
+
+        await blockerConnection.ExecuteScalarAsync<int>(
+            new CommandDefinition(
+                "SELECT TOP (1) 1 FROM [dbo].[IdentityJwtRefreshTokens] WITH (XLOCK, ROWLOCK, HOLDLOCK) WHERE [TokenHash] = @TokenHash;",
+                new { TokenHash = new DbString { Value = activeHash, IsAnsi = true, Length = 128 } },
+                transaction: blockerTransaction,
+                cancellationToken: boundedCt));
+
+        var replacement = BuildRecord(SqlHashHelper.Sha256Hex($"rt-dl-rep-{sessionId}"), sessionId, userId, now);
+        var rotateTask = scope.RefreshStore.RotateAsync(consumedHash, replacement, now.AddMinutes(1), boundedCt);
+
+        await WaitForBlockedSessionAsync(fixture.ConnectionString, blockerSpid, boundedCt);
+
+        await blockerConnection.ExecuteScalarAsync<int>(
+            new CommandDefinition(
+                "SELECT TOP (1) 1 FROM [dbo].[IdentityJwtRefreshTokens] WITH (XLOCK, ROWLOCK, HOLDLOCK) WHERE [TokenHash] = @TokenHash;",
+                new { TokenHash = new DbString { Value = consumedHash, IsAnsi = true, Length = 128 } },
+                transaction: blockerTransaction,
+                cancellationToken: boundedCt));
+
+        await blockerTransaction.RollbackAsync(boundedCt);
+
+        var result = await rotateTask;
+        result.Status.Should().Be(RefreshTokenRotationStatus.Replayed);
+
+        var revokedActive = await scope.RefreshStore.FindByHashAsync(activeHash, ct);
+        revokedActive.Should().NotBeNull();
+        revokedActive.RevokedAtUtc.Should().Be(now.AddMinutes(1));
+    }
+
+    private static async Task WaitForBlockedSessionAsync(
+        string connectionString,
+        int blockerSpid,
+        CancellationToken ct)
+    {
+        await using var observerConnection = new SqlConnection(connectionString);
+        await observerConnection.OpenAsync(ct);
+
+        while (!ct.IsCancellationRequested)
+        {
+            var blockedCount = await observerConnection.ExecuteScalarAsync<int>(
+                new CommandDefinition(
+                    "SELECT COUNT(*) FROM sys.dm_exec_requests WHERE blocking_session_id = @BlockerSpid;",
+                    new { BlockerSpid = blockerSpid },
+                    cancellationToken: ct));
+
+            if (blockedCount > 0)
+            {
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(20), ct);
+        }
+
+        ct.ThrowIfCancellationRequested();
     }
 
     private static RefreshTokenRecord BuildRecord(

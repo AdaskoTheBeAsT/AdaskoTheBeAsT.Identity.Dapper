@@ -103,7 +103,8 @@ public sealed class SqlServerRefreshTokenStore : IRefreshTokenStore
             }
             catch (SqlException ex) when (ex.Number == SqlDeadlockErrorNumber)
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(10 * (attempt + 1)), _timeProvider, cancellationToken).ConfigureAwait(false);
+                // Use wall-clock backoff rather than the injected TimeProvider so callers using a manual FakeTimeProvider do not hang on SQL deadlocks.
+                await Task.Delay(TimeSpan.FromMilliseconds(10 * (attempt + 1)), TimeProvider.System, cancellationToken).ConfigureAwait(false);
             }
         }
 
