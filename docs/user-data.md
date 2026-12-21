@@ -1,25 +1,49 @@
 # User profiles and private folders
 
-Profiles and folders are separate opt-ins. Neither changes the ASP.NET Core Identity user store, adds JWT claims, or registers HTTP routes. The initial persistence implementation is SQLite; the store interfaces do not depend on SQLite.
+Profiles and folders are separate opt-ins. Neither changes the ASP.NET Core Identity user store, adds JWT claims, or registers HTTP routes. Persistence is available across all six ASP.NET Core provider packages (`Sqlite`, `PostgreSql`, `MySql`, `MySqlConnector`, `Oracle`, and `SqlServer`); the store interfaces in `AdaskoTheBeAsT.Identity.Dapper.AspNetCore` are database-agnostic.
 
-## Set up SQLite
+## Providers and migrations
 
-Use `AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Sqlite` and the same database and `IIdentityDbConnectionProvider<SqliteConnection>` as Identity. The connection provider must return a new, unopened connection. Enable `Foreign Keys=True` in the connection string on **all** connections that write to the Identity database, including those that delete users. User deletion then also deletes that user's profile, folders, and shortcuts.
+Use the `AdaskoTheBeAsT.Identity.Dapper.AspNetCore.<Provider>` package matching your Identity database and the same `IIdentityDbConnectionProvider<TConnection>` as Identity. The connection provider must return a new, unopened connection.
 
-Once `aspnetusers(Id)` exists, apply [the profile migration](../db/SQLite/IdentityUserProfiles.sql), [the folder migration](../db/SQLite/IdentityUserFolders.sql), or both. You can also run `SqliteUserDataSchema.ApplyProfilesAsync` and `ApplyFoldersAsync` with an open connection during deployment. The scripts assume the standard SQLite Identity table name and key representations: `string`, `int`, `long`, or GUID stored as text in `D` format with lowercase letters.
+| Provider suffix | Registration methods | Schema helper | Default migrations (`Guid` key) |
+| --- | --- | --- | --- |
+| `Sqlite` | `AddSqliteUserProfiles`, `AddSqliteUserFolders` | `SqliteUserDataSchema` | [`IdentityUserProfiles.sql`](../db/SQLite/IdentityUserProfiles.sql) · [`IdentityUserFolders.sql`](../db/SQLite/IdentityUserFolders.sql) |
+| `PostgreSql` | `AddPostgreSqlUserProfiles`, `AddPostgreSqlUserFolders` | `PostgreSqlUserDataSchema` | [`IdentityUserProfiles.sql`](../db/PostgreSQL/IdentityUserProfiles.sql) · [`IdentityUserFolders.sql`](../db/PostgreSQL/IdentityUserFolders.sql) |
+| `MySql` | `AddMySqlUserProfiles`, `AddMySqlUserFolders` | `MySqlUserDataSchema` | [`IdentityUserProfiles.sql`](../db/MySql/IdentityUserProfiles.sql) · [`IdentityUserFolders.sql`](../db/MySql/IdentityUserFolders.sql) |
+| `MySqlConnector` | `AddMySqlConnectorUserProfiles`, `AddMySqlConnectorUserFolders` | `MySqlConnectorUserDataSchema` | Uses the same MySQL migrations |
+| `Oracle` | `AddOracleUserProfiles`, `AddOracleUserFolders` | `OracleUserDataSchema` | [`IdentityUserProfiles.sql`](../db/Oracle/IdentityUserProfiles.sql) · [`IdentityUserFolders.sql`](../db/Oracle/IdentityUserFolders.sql) |
+| `SqlServer` | `AddSqlServerUserProfiles`, `AddSqlServerUserFolders` | `SqlServerUserDataSchema` | [`IdentityUserProfiles.sql`](../db/SqlServer/IdentityUserProfiles.sql) · [`IdentityUserFolders.sql`](../db/SqlServer/IdentityUserFolders.sql) |
+
+Every provider NuGet package also bundles its `IdentityUserProfiles.sql` and `IdentityUserFolders.sql` scripts under `sql/`.
+
+## Set up a provider
+
+Once the Identity user table exists, apply the profile migration, the folder migration, or both. You can also run `<Provider>UserDataSchema.ApplyProfilesAsync<TKey>` and `ApplyFoldersAsync<TKey>` (or pass a `UserDataKeyType` value) with an open connection during deployment, or call `BuildProfilesStatements` / `BuildFoldersStatements` to emit DDL for a custom migration pipeline. Run schema setup from a deployment step or single migration process, not concurrently on each replica.
 
 ```csharp
-using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Sqlite.DependencyInjection;
+using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.PostgreSql.DependencyInjection;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.UserData;
 
-builder.Services.AddSqliteUserProfiles<Guid, AppProfile>(
+builder.Services.AddPostgreSqlUserProfiles<Guid, AppProfile>(
     profile => !string.IsNullOrWhiteSpace(profile.DisplayName));
 
-builder.Services.AddSqliteUserFolders<Guid>();
+builder.Services.AddPostgreSqlUserFolders<Guid>();
 builder.Services.AddScoped<IFolderEntityResolver<Guid>, ProjectFolderResolver>();
 ```
 
+All registration methods accept an optional `Action<UserDataStoreOptions>` callback to customize `SchemaName`, `IdentitySchemaName`, `IdentityUsersTableName`, `ProfilesTableName`, `FoldersTableName`, `FolderItemsTableName`, `UserIdColumnType`, and `UserIdConverter`. Pass the same `UserDataStoreOptions` to both schema creation and service registration when overriding defaults.
+
 Resolve the owner from the authenticated local account. Do not accept an owner ID from a request body, route, or query string. The stores trust the supplied owner ID and do not authenticate the caller.
+
+## Database-specific notes
+
+- **User key types (`UserDataKeyType`):** The static SQL scripts under `db/` assume `Guid` user keys (`TEXT` in SQLite, `UUID` in PostgreSQL, `CHAR(36)` in MySQL, `RAW(16)` in Oracle, `UNIQUEIDENTIFIER` in SQL Server). For `string`, `int`, or `long` user keys, generate or apply the schema via `<Provider>UserDataSchema` with `ApplyProfilesAsync<TKey>` / `BuildProfilesStatements(UserDataKeyType.Int32)` (or `String`, `Int64`). If your Identity user table uses a non-default column type (for example `VARCHAR2(450)` instead of Oracle's default `CHAR(36)` for variable-length string keys), set `UserDataStoreOptions.UserIdColumnType` and, if needed, `UserDataStoreOptions.UserIdConverter`.
+- **SQLite foreign keys:** Enable `Foreign Keys=True` in the connection string on **all** connections that write to the SQLite database, including those that delete users. User deletion then cascades to that user's profile, folders, and shortcuts.
+- **Cascading user deletion with nested folders:** Deleting a user removes their profile, nested folders, and shortcuts automatically on every provider. SQL Server prohibits cascading foreign keys on self-referencing tables, so its `ParentFolderId` foreign key uses `NO ACTION` while `UserId` uses `ON DELETE CASCADE`; deleting a user still removes all of that user's nested folders in one atomic statement. Oracle marks the self-referencing `ParentFolderId` foreign key `DEFERRABLE INITIALLY DEFERRED` so parent-child rows cascade cleanly within the deleting statement.
+- **Per-owner write serialization:** Folder mutations and profile saves serialize per owner to preserve optimistic concurrency and prevent folder cycles under concurrent moves (`BEGIN IMMEDIATE` on SQLite; `SELECT ... FOR UPDATE` on the owner's user row on PostgreSQL, MySQL, and Oracle; `WITH (UPDLOCK, ROWLOCK, HOLDLOCK)` on SQL Server).
+- **Native JSON storage per database:** `ProfileJson` uses each engine's native JSON column type and validation: SQL Server 2025 `JSON`, PostgreSQL `JSONB` (bound as `NpgsqlDbType.Jsonb`), MySQL 8.4+ / 9.x `JSON`, Oracle 21c+ `JSON` (bound as `OracleDbType.Json`), and SQLite `TEXT CHECK (json_valid(ProfileJson))`.
+- **Case-sensitive shortcuts:** `EntityKind` and `EntityKey` comparisons are case-sensitive on every engine (`utf8mb4_bin` on MySQL, `Latin1_General_100_BIN2` on SQL Server, binary default on SQLite, PostgreSQL, and Oracle).
 
 ## Typed profiles
 

@@ -1,5 +1,29 @@
 # Changelog
 
+## 6.0.0 - Unreleased
+
+### Breaking changes
+
+- Replaced flat `JwtSigningKeyDescriptor` and the closed `JwtKeyAlgorithm` enum with a polymorphic `JwtSigningKey` hierarchy (`MlDsaSigningKey`, `EcdsaSigningKey`, `RsaSigningKey`, `HmacSigningKey`, `CustomSigningKey`) plus `BindFromConfiguration` for `IConfiguration` binding.
+- Changed `PreviousTokenHashKeys` from `IDictionary<string, string>` to `IList<TokenHashKeyDescriptor>` to carry per-key `TokenSecretHashAlgorithm` metadata.
+- Changed `IJwtTokenGenerator` to async `GenerateAccessTokenAsync(JwtTokenDescriptorContext, CancellationToken = default)` to support store-backed opaque access tokens.
+- Added `ResolveValidationKeys(string? kid, string? algorithm)` to `IJwtValidationKeysProvider` for strict per-`kid` algorithm binding.
+- Widened SQL Server token/OTP hash columns (`[TokenHash]`, `[ReplacedByTokenHash]`, `[OtpCodeHash]`) from `CHAR(64)` to `VARCHAR(128)` and `[HashKeyId]` from `NVARCHAR(64)` to `NVARCHAR(128)`.
+- Upgraded `Microsoft.IdentityModel.{Tokens,JsonWebTokens,Protocols.OpenIdConnect}` dependencies to `8.25.0`.
+
+### Added
+
+- First-class post-quantum **ML-DSA** (`ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`, NIST FIPS 204 / IETF RFC 9964) JWT signing and verification via `MlDsaSigningKey`, supporting PKCS#8/SPKI PEM, 32-byte private seeds / raw public keys, RFC 9964 `kty: "AKP"` JWKs, and X.509 certificates, with fail-fast startup validation on hosts where `MLDsa.IsSupported` is `false`.
+- Strict **per-`kid` algorithm binding** in `JwtBearerValidationPostConfigureOptions` and `DefaultJwtValidationKeysProvider` so mixed-algorithm rolling migrations (e.g., `ES256` to `ML-DSA-65`) cannot be downgraded or confused across keys.
+- Decoupled custom key provider support (`UseCustomKeyProviders`, `AddSigningCredentialsProvider<T>()`, `AddValidationKeysProvider<T>()`) for KMS/HSM/custom signing backends.
+- Programmatic `IJwtJwksProvider` (emitting public RFC 9964 `AKP`, `EC`, and `RSA` JWKs while stripping private material and symmetric keys) and an opt-in JWKS endpoint on `MapIdentityJwtApi` (`EnableJwksEndpoint`, `JwksPath`, `JwksKeyFilter`).
+- Configurable symmetric secret hashing (`TokenSecretHashAlgorithm`: `HMACSHA256`, `HMACSHA384`, `HMACSHA512`, `HMACSHA3_256`, `HMACSHA3_384`, `HMACSHA3_512`) with algorithm-versioned key IDs, backward-compatible verification of legacy 5.x bare key IDs, and configurable opaque token entropy (`OpaqueTokenByteCount`).
+- Store-backed **opaque (reference) bearer access tokens** (`AccessTokenFormat.Opaque`, `AccessTokenValidationMode`: `Automatic`/`JwtOnly`/`OpaqueOnly`/`JwtOrOpaque`) with `InMemory`, `DistributedCache`, `SqlServer`, and `Relational` (PostgreSQL, SQLite, MySQL, Oracle) persistence stores, full revocation integration, and expired-row cleanup.
+- Multi-database support for typed user profiles (`IUserProfileStore<TKey, TProfile>`) and private nested folders (`IUserFolderStore<TKey>`) across SQL Server, PostgreSQL, MySQL (`MySql.Data` and `MySqlConnector`), Oracle, and SQLite, including `UserDataKeyType`, `UserDataStoreOptions`, schema helpers, and bundled SQL migration scripts in every provider package.
+- Architecture Decision Record [`docs/adr/0001-defer-composite-mldsa-and-slh-dsa.md`](docs/adr/0001-defer-composite-mldsa-and-slh-dsa.md) documenting the deferral of Composite ML-DSA and SLH-DSA.
+
+See the [6.0.0 migration guide](MIGRATION.md#migrating-from-5x-to-600) for upgrade steps.
+
 ## 5.2.0 - Unreleased
 
 ### Added

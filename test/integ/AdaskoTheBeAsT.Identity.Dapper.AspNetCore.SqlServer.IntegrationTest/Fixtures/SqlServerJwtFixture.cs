@@ -74,7 +74,7 @@ public sealed partial class SqlServerJwtFixture : IAsyncLifetime
         new(ConnectionString, timeProvider ?? new FakeTimeProvider(DateTimeOffset.UtcNow), schemaName, cleanupBatchSize, identitySchemaName);
 
     private static MsSqlContainer BuildMsSqlContainer() =>
-        new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest")
+        new MsSqlBuilder("mcr.microsoft.com/mssql/server:2025-latest")
             .WithEnvironment("ACCEPT_EULA", "Y")
             .WithExposedPort(1433)
             .WithWaitStrategy(
@@ -143,6 +143,7 @@ public sealed partial class SqlServerJwtFixture : IAsyncLifetime
         await ExecuteSqlBatchesAsync(conn, await ReadEmbeddedScriptAsync("SqlScripts.IdentityJwtRefreshTokens.sql"), ct);
         await ExecuteSqlBatchesAsync(conn, await ReadEmbeddedScriptAsync("SqlScripts.IdentityJwtMfaChallenges.sql"), ct);
         await ExecuteSqlBatchesAsync(conn, await ReadEmbeddedScriptAsync("SqlScripts.IdentityJwtRevocations.sql"), ct);
+        await ExecuteSqlBatchesAsync(conn, await ReadEmbeddedScriptAsync("SqlScripts.IdentityJwtOpaqueAccessTokens.sql"), ct);
         await ExecuteSqlBatchesAsync(conn, await ReadEmbeddedScriptAsync("SqlScripts.AspNetClaimKinds.sql"), ct);
         await ExecuteSqlBatchesAsync(conn, await ReadEmbeddedScriptAsync("SqlScripts.AspNetClaims.sql"), ct);
 

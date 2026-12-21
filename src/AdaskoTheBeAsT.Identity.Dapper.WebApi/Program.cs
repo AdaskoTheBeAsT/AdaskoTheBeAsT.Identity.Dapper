@@ -154,7 +154,7 @@ public sealed class Program
         TokenServiceOptions tokenServiceOptions,
         string derivedTokenHashKey)
     {
-        configuration.GetSection("IdentityJwt").Bind(options);
+        options.BindFromConfiguration(configuration.GetSection("IdentityJwt"));
         if (string.IsNullOrWhiteSpace(options.Issuer) ||
             string.Equals(options.Issuer, "IdentityIssuer", StringComparison.Ordinal))
         {
@@ -169,10 +169,10 @@ public sealed class Program
         if (options.SigningKeys.Count == 0)
         {
             options.SigningKeys.Add(
-                new JwtSigningKeyDescriptor
+                new HmacSigningKey
                 {
                     Kid = "default",
-                    Algorithm = JwtKeyAlgorithm.HS256,
+                    Algorithm = HmacSigningAlgorithm.HS256,
                     SymmetricKey = tokenServiceOptions.SigningKey,
                     IsActiveSigningKey = true,
                 });

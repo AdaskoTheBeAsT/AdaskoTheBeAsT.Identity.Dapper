@@ -1,7 +1,7 @@
 CREATE TABLE [dbo].[IdentityJwtRefreshTokens] (
     [Id]                    UNIQUEIDENTIFIER   NOT NULL,
-    [TokenHash]             CHAR (64)          NOT NULL,
-    [HashKeyId]             NVARCHAR (64)      NOT NULL,
+    [TokenHash]             VARCHAR (128)      NOT NULL,
+    [HashKeyId]             NVARCHAR (128)     NOT NULL,
     [SessionId]             NVARCHAR (64)      NOT NULL,
     [UserId]                NVARCHAR (450)     NOT NULL,
     [SecurityStamp]         NVARCHAR (256)     NULL,
@@ -10,7 +10,7 @@ CREATE TABLE [dbo].[IdentityJwtRefreshTokens] (
     [ExpiresAtUtc]          DATETIMEOFFSET (7) NOT NULL,
     [SessionExpiresAtUtc]   DATETIMEOFFSET (7) NOT NULL,
     [ConsumedAtUtc]         DATETIMEOFFSET (7) NULL,
-    [ReplacedByTokenHash]   CHAR (64)          NULL,
+    [ReplacedByTokenHash]   VARCHAR (128)      NULL,
     [RevokedAtUtc]          DATETIMEOFFSET (7) NULL,
     [RevocationReason]      NVARCHAR (128)     NULL,
     CONSTRAINT [PK_IdentityJwtRefreshTokens] PRIMARY KEY NONCLUSTERED ([Id] ASC)

@@ -1,6 +1,6 @@
 # JWT persistence and database providers
 
-These packages persist refresh sessions, MFA challenges, OTP replay guards, token revocations, and the claim catalog. They are separate from the Identity source generators and do not replace your `UserManager` store. Install one JWT persistence provider per app. Package names use the `AdaskoTheBeAsT.Identity.Dapper.AspNetCore.<Suffix>` pattern and target .NET 10 and .NET 11. SQL Server uses its own schema and settings; the others share the table layout described below.
+These packages persist refresh sessions, opaque access tokens, MFA challenges, OTP replay guards, token revocations, and the claim catalog. They are separate from the Identity source generators and do not replace your `UserManager` store. Install one JWT persistence provider per app. Package names use the `AdaskoTheBeAsT.Identity.Dapper.AspNetCore.<Suffix>` pattern and target .NET 10 and .NET 11. SQL Server uses its own schema and settings; the others share the table layout described below.
 
 | Provider suffix | Issuer registration | Default migration |
 | --- | --- | --- |
@@ -51,4 +51,4 @@ Install `AdaskoTheBeAsT.Identity.Dapper.AspNetCore.SqlServer`. Apply the SQL Ser
 
 - **In memory (default):** Suitable for development, tests, or one process when losing sessions and revocation state on restart is acceptable.
 - **Distributed cache:** `AddDistributedCacheStores<TUser, TMfaCache>()` shares revocation and claim caching. Supply an `IAtomicMfaChallengeCache` with shared compare-and-exchange, expiry, and no premature eviction. Plain `IDistributedCache` cannot safely consume a challenge once. Refresh tokens still need a shared `IRefreshTokenStore` for multiple instances.
-- **Resource-only validation:** `AddDistributedCacheTokenRevocationStore()` connects a resource API to shared revocation without an MFA cache. An ordinary resource API only validating tokens does not need Identity tables.
+- **Resource-only validation:** `AddDistributedCacheTokenRevocationStore()` connects a resource API to shared revocation without an MFA cache, and `AddDistributedCacheOpaqueAccessTokenStore()` connects it to shared opaque access tokens. An ordinary resource API only validating tokens does not need Identity tables.

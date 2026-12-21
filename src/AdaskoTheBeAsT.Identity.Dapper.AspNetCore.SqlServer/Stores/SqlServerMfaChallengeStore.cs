@@ -45,22 +45,16 @@ public sealed class SqlServerMfaChallengeStore : IMfaChallengeStore
         _timeProvider = timeProvider;
     }
 
-    public async Task StoreAsync(
+    public Task StoreAsync(
         MfaChallengeRecord record,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(record);
-        var table = GetQualifiedTable();
-        var sql = BuildUpsertSql(table);
-
-        var connection = _connectionFactory.CreateConnection();
-        await using (connection.ConfigureAwait(false))
-        {
-            await SqlServerJwtConnectionFactory.EnsureOpenAsync(connection, cancellationToken).ConfigureAwait(false);
-            await connection.ExecuteAsync(
-                    new CommandDefinition(sql, ToParameters(record), cancellationToken: cancellationToken))
-                .ConfigureAwait(false);
-        }
+        return SqlServerStoreExecutor.ExecuteAsync(
+            _connectionFactory,
+            BuildUpsertSql(GetQualifiedTable()),
+            ToParameters(record),
+            cancellationToken);
     }
 
     public async Task<MfaChallengeRecord?> FindAsync(
@@ -246,31 +240,15 @@ public sealed class SqlServerMfaChallengeStore : IMfaChallengeStore
         }
     }
 
-    public async Task<int> PruneExpiredAsync(
+    public Task<int> PruneExpiredAsync(
         int batchSize,
-        CancellationToken cancellationToken)
-    {
-        if (batchSize <= 0)
-        {
-            return 0;
-        }
-
-        var table = GetQualifiedTable();
-        var nowUtc = _timeProvider.GetUtcNow();
-        var sql = BuildPruneSql(table);
-
-        var connection = _connectionFactory.CreateConnection();
-        await using (connection.ConfigureAwait(false))
-        {
-            await SqlServerJwtConnectionFactory.EnsureOpenAsync(connection, cancellationToken).ConfigureAwait(false);
-            return await connection.ExecuteAsync(
-                    new CommandDefinition(
-                        sql,
-                        new { BatchSize = batchSize, NowUtc = nowUtc },
-                        cancellationToken: cancellationToken))
-                .ConfigureAwait(false);
-        }
-    }
+        CancellationToken cancellationToken) =>
+        SqlServerStoreExecutor.PruneExpiredAsync(
+            _connectionFactory,
+            _timeProvider,
+            SqlServerStoreExecutor.BuildExpiresAtPruneSql(GetQualifiedTable()),
+            batchSize,
+            cancellationToken);
 
     private static async Task<MfaChallengeAttemptResult> EvictExhaustedOrExpiredChallengeAsync(
         SqlConnection connection,
@@ -307,9 +285,6 @@ public sealed class SqlServerMfaChallengeStore : IMfaChallengeStore
 
     private static string BuildInsertReplayGuardSql(string table) =>
         $"INSERT INTO {table} ({ColumnsList}) VALUES (@ChallengeId, @TokenHash, @HashKeyId, @Purpose, @UserId, NULL, N'', NULL, NULL, 0, 1, 0, NULL, @CreatedAtUtc, @ExpiresAtUtc);";
-
-    private static string BuildPruneSql(string table) =>
-        $"DELETE TOP (@BatchSize) FROM {table} WHERE [ExpiresAtUtc] <= @NowUtc;";
 
     private static string BuildDeleteByHashSql(string table) =>
         $"DELETE FROM {table} OUTPUT {DeletedColumnsList} WHERE [TokenHash] = @TokenHash;";

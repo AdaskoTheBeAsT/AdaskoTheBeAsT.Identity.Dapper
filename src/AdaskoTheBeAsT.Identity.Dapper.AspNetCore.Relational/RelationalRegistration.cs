@@ -2,6 +2,7 @@ using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Claims;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Mfa;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Refresh;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Revocation;
+using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Tokens;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -17,6 +18,7 @@ internal static class RelationalRegistration
         if (revocations)
         {
             services.Replace(ServiceDescriptor.Singleton<ITokenRevocationStore, RelationalRevocationStore>());
+            services.Replace(ServiceDescriptor.Singleton<IOpaqueAccessTokenStore, RelationalOpaqueAccessTokenStore>());
         }
 
         if (issuer)

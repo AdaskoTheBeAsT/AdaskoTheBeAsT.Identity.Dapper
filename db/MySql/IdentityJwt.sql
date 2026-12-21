@@ -35,6 +35,17 @@ CREATE TABLE IF NOT EXISTS `identityjwt_revocations` (
     reason VARCHAR(128), INDEX `identityjwt_v_exp` (expiry, row_key)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS `identityjwt_access` (
+    row_key VARCHAR(64) NOT NULL PRIMARY KEY,
+    payload LONGTEXT NOT NULL,
+    expiry BIGINT NOT NULL,
+    scope_key VARCHAR(64),
+    owner_key VARCHAR(64),
+    ordinal INTEGER NOT NULL,
+    revoked BIGINT,
+    reason VARCHAR(128), INDEX `identityjwt_a_scope` (scope_key), INDEX `identityjwt_a_owner` (owner_key), INDEX `identityjwt_a_ord` (ordinal), INDEX `identityjwt_a_exp` (expiry, row_key)
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS `identityjwt_kinds` (
     row_key VARCHAR(64) NOT NULL PRIMARY KEY,
     payload LONGTEXT NOT NULL,
@@ -62,6 +73,8 @@ INSERT INTO `identityjwt_locks` (bucket, stamp) VALUES ('refresh', 0) ON DUPLICA
 INSERT INTO `identityjwt_locks` (bucket, stamp) VALUES ('mfa', 0) ON DUPLICATE KEY UPDATE stamp = stamp;
 
 INSERT INTO `identityjwt_locks` (bucket, stamp) VALUES ('revocations', 0) ON DUPLICATE KEY UPDATE stamp = stamp;
+
+INSERT INTO `identityjwt_locks` (bucket, stamp) VALUES ('access', 0) ON DUPLICATE KEY UPDATE stamp = stamp;
 
 INSERT INTO `identityjwt_locks` (bucket, stamp) VALUES ('catalog', 0) ON DUPLICATE KEY UPDATE stamp = stamp;
 

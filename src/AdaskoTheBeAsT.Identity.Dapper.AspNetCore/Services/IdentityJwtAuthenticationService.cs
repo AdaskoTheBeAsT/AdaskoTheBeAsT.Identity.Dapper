@@ -26,6 +26,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
     private const string InvalidRequestError = "invalid_request";
     private const string InvalidGrantError = "invalid_grant";
     private const string InvalidMfaChallengeError = "invalid_mfa_challenge";
+    private const string LogoutReason = "Logout";
 
     private const int MaxCredentialLength = 256;
 
@@ -36,6 +37,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
     private readonly ITokenSecretHasher _secretHasher;
     private readonly IRefreshTokenStore _refreshTokenStore;
     private readonly ITokenRevocationStore _revocationStore;
+    private readonly IOpaqueAccessTokenStore _opaqueAccessTokenStore;
     private readonly IMfaChallengeStore _challengeStore;
     private readonly IMfaRequirementPolicy<TUser> _mfaPolicy;
     private readonly IMfaCodeSender<TUser> _mfaCodeSender;
@@ -56,6 +58,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         ITokenSecretHasher secretHasher,
         IRefreshTokenStore refreshTokenStore,
         ITokenRevocationStore revocationStore,
+        IOpaqueAccessTokenStore opaqueAccessTokenStore,
         IMfaChallengeStore challengeStore,
         IMfaRequirementPolicy<TUser> mfaPolicy,
         IMfaCodeSender<TUser> mfaCodeSender,
@@ -71,6 +74,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         ArgumentNullException.ThrowIfNull(secretHasher);
         ArgumentNullException.ThrowIfNull(refreshTokenStore);
         ArgumentNullException.ThrowIfNull(revocationStore);
+        ArgumentNullException.ThrowIfNull(opaqueAccessTokenStore);
         ArgumentNullException.ThrowIfNull(challengeStore);
         ArgumentNullException.ThrowIfNull(mfaPolicy);
         ArgumentNullException.ThrowIfNull(mfaCodeSender);
@@ -86,6 +90,7 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         _secretHasher = secretHasher;
         _refreshTokenStore = refreshTokenStore;
         _revocationStore = revocationStore;
+        _opaqueAccessTokenStore = opaqueAccessTokenStore;
         _challengeStore = challengeStore;
         _mfaPolicy = mfaPolicy;
         _mfaCodeSender = mfaCodeSender;
@@ -715,8 +720,11 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         }
 
         var customClaims = await _claimsProvider.GetClaimsAsync(user, cancellationToken).ConfigureAwait(false);
-        var accessToken = _tokenGenerator.GenerateAccessToken(
-            new JwtTokenDescriptorContext(currentUserId, existing.SessionId, amrList, customClaims));
+        var accessToken = await _tokenGenerator
+            .GenerateAccessTokenAsync(
+                new JwtTokenDescriptorContext(currentUserId, existing.SessionId, amrList, customClaims),
+                cancellationToken)
+            .ConfigureAwait(false);
 
         return JwtServiceResult<JwtLoginResponse>.Success(
             new JwtLoginResponse
@@ -814,6 +822,9 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
                 "Current access token does not contain a jti claim.");
         }
 
+        await _opaqueAccessTokenStore
+            .RevokeByJwtIdAsync(jti, nowUtc, "RevokeToken", cancellationToken)
+            .ConfigureAwait(false);
         await _revocationStore.RevokeAsync(
                 new TokenRevocationEntry(issuer, RevocationSubjectType.Jti, jti, nowUtc, retentionExpiryUtc, RevokedBeforeUtc: null, "RevokeToken"),
                 cancellationToken)
@@ -837,16 +848,18 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
 
         if (!string.IsNullOrWhiteSpace(sessionId))
         {
-            await _refreshTokenStore.RevokeSessionAsync(sessionId, nowUtc, "Logout", cancellationToken).ConfigureAwait(false);
+            await _refreshTokenStore.RevokeSessionAsync(sessionId, nowUtc, LogoutReason, cancellationToken).ConfigureAwait(false);
+            await _opaqueAccessTokenStore.RevokeSessionAsync(sessionId, nowUtc, LogoutReason, cancellationToken).ConfigureAwait(false);
             await _revocationStore.RevokeAsync(
-                    new TokenRevocationEntry(options.Issuer, RevocationSubjectType.SessionId, sessionId, nowUtc, sessionRetentionUtc, RevokedBeforeUtc: null, "Logout"),
+                    new TokenRevocationEntry(options.Issuer, RevocationSubjectType.SessionId, sessionId, nowUtc, sessionRetentionUtc, RevokedBeforeUtc: null, LogoutReason),
                     cancellationToken)
                 .ConfigureAwait(false);
         }
         else if (!string.IsNullOrWhiteSpace(jti))
         {
+            await _opaqueAccessTokenStore.RevokeByJwtIdAsync(jti, nowUtc, LogoutReason, cancellationToken).ConfigureAwait(false);
             await _revocationStore.RevokeAsync(
-                    new TokenRevocationEntry(options.Issuer, RevocationSubjectType.Jti, jti, nowUtc, sessionRetentionUtc, RevokedBeforeUtc: null, "Logout"),
+                    new TokenRevocationEntry(options.Issuer, RevocationSubjectType.Jti, jti, nowUtc, sessionRetentionUtc, RevokedBeforeUtc: null, LogoutReason),
                     cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -1158,6 +1171,9 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         CancellationToken cancellationToken)
     {
         await _refreshTokenStore
+            .RevokeSessionAsync(sessionId, nowUtc, "refresh_token_replay", cancellationToken)
+            .ConfigureAwait(false);
+        await _opaqueAccessTokenStore
             .RevokeSessionAsync(sessionId, nowUtc, "refresh_token_replay", cancellationToken)
             .ConfigureAwait(false);
 

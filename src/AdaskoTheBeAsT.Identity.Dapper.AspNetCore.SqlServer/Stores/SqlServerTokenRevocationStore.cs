@@ -106,34 +106,15 @@ public sealed class SqlServerTokenRevocationStore : ITokenRevocationStore
         }
     }
 
-    public async Task<int> PruneExpiredAsync(
+    public Task<int> PruneExpiredAsync(
         int batchSize,
-        CancellationToken cancellationToken)
-    {
-        if (batchSize <= 0)
-        {
-            return 0;
-        }
-
-        var table = GetQualifiedTable();
-        var nowUtc = _timeProvider.GetUtcNow();
-        var sql = BuildPruneSql(table);
-
-        var connection = _connectionFactory.CreateConnection();
-        await using (connection.ConfigureAwait(false))
-        {
-            await SqlServerJwtConnectionFactory.EnsureOpenAsync(connection, cancellationToken).ConfigureAwait(false);
-            return await connection.ExecuteAsync(
-                    new CommandDefinition(
-                        sql,
-                        new { BatchSize = batchSize, NowUtc = nowUtc },
-                        cancellationToken: cancellationToken))
-                .ConfigureAwait(false);
-        }
-    }
-
-    private static string BuildPruneSql(string table) =>
-        $"DELETE TOP (@BatchSize) FROM {table} WHERE [ExpiresAtUtc] <= @NowUtc;";
+        CancellationToken cancellationToken) =>
+        SqlServerStoreExecutor.PruneExpiredAsync(
+            _connectionFactory,
+            _timeProvider,
+            SqlServerStoreExecutor.BuildExpiresAtPruneSql(GetQualifiedTable()),
+            batchSize,
+            cancellationToken);
 
     private static string BuildMergeSql(string table) =>
         $"""

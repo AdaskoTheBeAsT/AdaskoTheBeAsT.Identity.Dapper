@@ -18,7 +18,43 @@ public class IdentityJwtValidationOptions
 
     public bool MapInboundClaims { get; set; }
 
-    public IList<JwtSigningKeyDescriptor> SigningKeys { get; } = new List<JwtSigningKeyDescriptor>();
+    public bool UseCustomKeyProviders { get; set; }
+
+    public AccessTokenValidationMode AccessTokenValidationMode { get; set; } = AccessTokenValidationMode.Automatic;
+
+    public string OpaqueAccessTokenPrefix { get; set; } = "oat_";
+
+    public TokenSecretHashAlgorithm TokenHashAlgorithm { get; set; } = TokenSecretHashAlgorithm.HmacSha256;
+
+    public string? TokenHashKey { get; set; }
+
+    public string TokenHashKeyId { get; set; } = "default";
+
+    public IList<TokenHashKeyDescriptor> PreviousTokenHashKeys { get; } = new List<TokenHashKeyDescriptor>();
+
+    public bool AllowUnkeyedSha256InDevelopment { get; set; }
+
+    public int OpaqueTokenByteCount { get; set; } = 32;
+
+    public int InMemoryOpaqueAccessTokenCapacity { get; set; } = 50_000;
+
+    public IList<JwtSigningKey> SigningKeys { get; } = new List<JwtSigningKey>();
 
     public IdentityJwtClaimKindOptions ClaimKinds { get; } = new();
+
+    public void AddPreviousTokenHashKey(
+        string keyId,
+        string key,
+        TokenSecretHashAlgorithm algorithm = TokenSecretHashAlgorithm.HmacSha256)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(keyId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        PreviousTokenHashKeys.Add(
+            new TokenHashKeyDescriptor
+            {
+                KeyId = keyId,
+                Key = key,
+                Algorithm = algorithm,
+            });
+    }
 }

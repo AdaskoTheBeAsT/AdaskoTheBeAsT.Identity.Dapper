@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Cryptography;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Mfa;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Models;
 using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Options;
@@ -51,6 +53,11 @@ public static class IdentityJwtEndpointRouteBuilderExtensions
         if (endpointOptions.EnableRegistration)
         {
             MapRegistrationEndpoint<TUser>(endpoints, builders);
+        }
+
+        if (endpointOptions.EnableJwksEndpoint)
+        {
+            MapJwksEndpoint(endpoints, endpointOptions, builders);
         }
 
         return new IdentityJwtEndpointsConventionBuilder(builders);
@@ -440,6 +447,29 @@ public static class IdentityJwtEndpointRouteBuilderExtensions
                 StatusCodes.Status400BadRequest,
                 StatusCodes.Status409Conflict,
                 StatusCodes.Status415UnsupportedMediaType));
+    }
+
+    private static void MapJwksEndpoint(
+        IEndpointRouteBuilder endpoints,
+        IdentityJwtEndpointOptions endpointOptions,
+        List<IEndpointConventionBuilder> builders)
+    {
+        var path = string.IsNullOrWhiteSpace(endpointOptions.JwksPath)
+            ? "/.well-known/jwks.json"
+            : endpointOptions.JwksPath;
+        var filter = endpointOptions.JwksKeyFilter;
+
+        builders.Add(
+            endpoints.MapGet(
+                    path,
+                    (HttpContext httpContext, IJwtJwksProvider jwksProvider) =>
+                    {
+                        httpContext.Response.Headers.CacheControl = "public, max-age=300";
+                        var json = jwksProvider.GetJwksJson(filter);
+                        return Results.Text(json, "application/jwk-set+json", Encoding.UTF8);
+                    })
+                .Produces<string>(StatusCodes.Status200OK, "application/jwk-set+json")
+                .AllowAnonymous());
     }
 
     private static RouteHandlerBuilder WithProblemResponses(

@@ -7,16 +7,22 @@ namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Relational;
 internal static class RelationalSchema
 {
     private const string RefreshTable = "refresh";
+    private const string AccessTable = "access";
+    private const string ExpiryRowKeyColumns = "expiry, row_key";
 
-    private static readonly string[] RowTables = [RefreshTable, "mfa", "revocations", "kinds", "claims"];
+    private static readonly string[] RowTables = [RefreshTable, "mfa", "revocations", AccessTable, "kinds", "claims"];
 
     private static readonly (string Table, string Columns, string Suffix)[] Indexes =
     [
         (Table: RefreshTable, Columns: "scope_key", Suffix: "r_scope"),
         (Table: RefreshTable, Columns: "owner_key", Suffix: "r_owner"),
-        (Table: RefreshTable, Columns: "expiry, row_key", Suffix: "r_exp"),
-        (Table: "mfa", Columns: "expiry, row_key", Suffix: "m_exp"),
-        (Table: "revocations", Columns: "expiry, row_key", Suffix: "v_exp"),
+        (Table: RefreshTable, Columns: ExpiryRowKeyColumns, Suffix: "r_exp"),
+        (Table: "mfa", Columns: ExpiryRowKeyColumns, Suffix: "m_exp"),
+        (Table: "revocations", Columns: ExpiryRowKeyColumns, Suffix: "v_exp"),
+        (Table: AccessTable, Columns: "scope_key", Suffix: "a_scope"),
+        (Table: AccessTable, Columns: "owner_key", Suffix: "a_owner"),
+        (Table: AccessTable, Columns: "ordinal", Suffix: "a_ord"),
+        (Table: AccessTable, Columns: ExpiryRowKeyColumns, Suffix: "a_exp"),
         (Table: "kinds", Columns: "ordinal", Suffix: "k_ord"),
         (Table: "claims", Columns: "ordinal", Suffix: "c_ord"),
         (Table: "claims", Columns: "scope_key, ordinal", Suffix: "c_kind"),
@@ -86,7 +92,7 @@ internal static class RelationalSchema
             }
         }
 
-        foreach (var name in new[] { RefreshTable, "mfa", "revocations", "catalog" })
+        foreach (var name in new[] { RefreshTable, "mfa", "revocations", AccessTable, "catalog" })
         {
             statements.Add(SeedLock(dialect, locks, name));
         }

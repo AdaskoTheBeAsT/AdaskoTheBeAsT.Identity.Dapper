@@ -28,5 +28,7 @@
     <None Include="$(MSBuildThisFileDirectory)..\..\LICENSE" Pack="true" PackagePath="" />
     <None Include="$(MSBuildThisFileDirectory)..\..\README.md" Pack="true" PackagePath="" />
     <None Include="$(MSBuildThisFileDirectory)..\..\db\$(JwtSchemaDialect)\IdentityJwt.sql" Pack="true" PackagePath="sql/" />
+    <None Include="$(MSBuildThisFileDirectory)..\..\db\$(JwtSchemaDialect)\IdentityUserProfiles.sql" Pack="true" PackagePath="sql/" />
+    <None Include="$(MSBuildThisFileDirectory)..\..\db\$(JwtSchemaDialect)\IdentityUserFolders.sql" Pack="true" PackagePath="sql/" />
   </ItemGroup>
 </Project>

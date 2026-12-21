@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
-using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Cryptography;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
@@ -28,7 +26,6 @@ public sealed class IdentityJwtOptionsValidator : IValidateOptions<IdentityJwtOp
 
         var isDevelopment = _environment?.IsDevelopment() == true;
         ValidateLifetimes(options, failures);
-        ValidateTokenHashKeys(options, isDevelopment, failures);
         ValidateMfaOptions(options.Mfa, isDevelopment, failures);
 
         return failures.Count == 0
@@ -129,37 +126,6 @@ public sealed class IdentityJwtOptionsValidator : IValidateOptions<IdentityJwtOp
             !string.Equals(setupBaseUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
         {
             failures.Add("Mfa.PublicSetupBaseUri must use HTTPS outside Development.");
-        }
-    }
-
-    private static void ValidateTokenHashKeys(
-        IdentityJwtOptions options,
-        bool isDevelopment,
-        List<string> failures)
-    {
-        var hasValidHashKey = !string.IsNullOrWhiteSpace(options.TokenHashKey) &&
-                              Encoding.UTF8.GetByteCount(options.TokenHashKey) >= 32;
-
-        if (!hasValidHashKey)
-        {
-            if (options.AllowUnkeyedSha256InDevelopment &&
-                isDevelopment &&
-                !options.Mfa.AllowEmailMfa &&
-                !options.Mfa.AllowSmsMfa)
-            {
-                return;
-            }
-
-            failures.Add(
-                "TokenHashKey must contain at least 32 UTF-8 bytes (required for HMAC-SHA-256 token and OTP hashing).");
-            return;
-        }
-
-        if (!isDevelopment &&
-            JwtKeyMaterialHelper.IsDemoKey(Encoding.UTF8.GetBytes(options.TokenHashKey!)))
-        {
-            failures.Add(
-                "The public demo key cannot be used as TokenHashKey outside Development.");
         }
     }
 }

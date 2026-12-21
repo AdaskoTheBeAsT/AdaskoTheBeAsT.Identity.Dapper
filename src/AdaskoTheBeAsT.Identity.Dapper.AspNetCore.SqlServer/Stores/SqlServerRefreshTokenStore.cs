@@ -40,22 +40,16 @@ public sealed class SqlServerRefreshTokenStore : IRefreshTokenStore
         _timeProvider = timeProvider;
     }
 
-    public async Task StoreAsync(
+    public Task StoreAsync(
         RefreshTokenRecord record,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(record);
-        var table = GetQualifiedTable();
-        var sql = BuildUpsertSql(table);
-
-        var connection = _connectionFactory.CreateConnection();
-        await using (connection.ConfigureAwait(false))
-        {
-            await SqlServerJwtConnectionFactory.EnsureOpenAsync(connection, cancellationToken).ConfigureAwait(false);
-            await connection.ExecuteAsync(
-                    new CommandDefinition(sql, ToParameters(record), cancellationToken: cancellationToken))
-                .ConfigureAwait(false);
-        }
+        return SqlServerStoreExecutor.ExecuteAsync(
+            _connectionFactory,
+            BuildUpsertSql(GetQualifiedTable()),
+            ToParameters(record),
+            cancellationToken);
     }
 
     public async Task<RefreshTokenRecord?> FindByHashAsync(
@@ -109,7 +103,8 @@ public sealed class SqlServerRefreshTokenStore : IRefreshTokenStore
             }
             catch (SqlException ex) when (ex.Number == SqlDeadlockErrorNumber)
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(10 * (attempt + 1)), _timeProvider, cancellationToken).ConfigureAwait(false);
+                // Use wall-clock backoff rather than the injected TimeProvider so callers using a manual FakeTimeProvider do not hang on SQL deadlocks.
+                await Task.Delay(TimeSpan.FromMilliseconds(10 * (attempt + 1)), TimeProvider.System, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -122,32 +117,18 @@ public sealed class SqlServerRefreshTokenStore : IRefreshTokenStore
             .ConfigureAwait(false);
     }
 
-    public async Task<int> RevokeSessionAsync(
+    public Task<int> RevokeSessionAsync(
         string sessionId,
         DateTimeOffset nowUtc,
         string reason,
-        CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(sessionId))
-        {
-            return 0;
-        }
-
-        var table = GetQualifiedTable();
-        var sql = BuildRevokeSessionSql(table);
-
-        var connection = _connectionFactory.CreateConnection();
-        await using (connection.ConfigureAwait(false))
-        {
-            await SqlServerJwtConnectionFactory.EnsureOpenAsync(connection, cancellationToken).ConfigureAwait(false);
-            return await connection.ExecuteAsync(
-                    new CommandDefinition(
-                        sql,
-                        new { SessionId = sessionId, NowUtc = nowUtc, Reason = reason },
-                        cancellationToken: cancellationToken))
-                .ConfigureAwait(false);
-        }
-    }
+        CancellationToken cancellationToken) =>
+        SqlServerStoreExecutor.RevokeSessionAsync(
+            _connectionFactory,
+            GetQualifiedTable(),
+            sessionId,
+            nowUtc,
+            reason,
+            cancellationToken);
 
     public async Task<IReadOnlyList<string>> RevokeAllUserSessionsAsync(
         string userId,
@@ -178,31 +159,15 @@ public sealed class SqlServerRefreshTokenStore : IRefreshTokenStore
         }
     }
 
-    public async Task<int> PruneExpiredAsync(
+    public Task<int> PruneExpiredAsync(
         int batchSize,
-        CancellationToken cancellationToken)
-    {
-        if (batchSize <= 0)
-        {
-            return 0;
-        }
-
-        var table = GetQualifiedTable();
-        var nowUtc = _timeProvider.GetUtcNow();
-        var sql = BuildPruneSql(table);
-
-        var connection = _connectionFactory.CreateConnection();
-        await using (connection.ConfigureAwait(false))
-        {
-            await SqlServerJwtConnectionFactory.EnsureOpenAsync(connection, cancellationToken).ConfigureAwait(false);
-            return await connection.ExecuteAsync(
-                    new CommandDefinition(
-                        sql,
-                        new { BatchSize = batchSize, NowUtc = nowUtc },
-                        cancellationToken: cancellationToken))
-                .ConfigureAwait(false);
-        }
-    }
+        CancellationToken cancellationToken) =>
+        SqlServerStoreExecutor.PruneExpiredAsync(
+            _connectionFactory,
+            _timeProvider,
+            BuildPruneSql(GetQualifiedTable()),
+            batchSize,
+            cancellationToken);
 
     private static async Task<RefreshTokenRotationResult> ExecuteTransactionalRotationAsync(
         SqlConnection connection,
@@ -300,9 +265,6 @@ public sealed class SqlServerRefreshTokenStore : IRefreshTokenStore
 
     private static string BuildSelectByHashSql(string table) =>
         $"SELECT TOP (1) {ColumnsList} FROM {table} WHERE [TokenHash] = @TokenHash;";
-
-    private static string BuildRevokeSessionSql(string table) =>
-        $"UPDATE {table} SET [RevokedAtUtc] = @NowUtc, [RevocationReason] = @Reason WHERE [SessionId] = @SessionId AND [RevokedAtUtc] IS NULL;";
 
     private static string BuildRevokeUserSessionsSql(string table) =>
         $"UPDATE {table} SET [RevokedAtUtc] = @NowUtc, [RevocationReason] = @Reason OUTPUT INSERTED.[SessionId] WHERE [UserId] = @UserId AND [RevokedAtUtc] IS NULL;";

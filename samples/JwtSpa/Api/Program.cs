@@ -56,10 +56,10 @@ builder.Services.AddIdentityJwtApi<ApplicationUser>(options =>
         options.Issuer = "jwt-spa-sample";
         options.Audiences.Add("jwt-spa");
         options.TokenHashKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
-        options.SigningKeys.Add(new JwtSigningKeyDescriptor
+        options.SigningKeys.Add(new EcdsaSigningKey
         {
             Kid = "local",
-            Algorithm = JwtKeyAlgorithm.ES256,
+            Algorithm = EcdsaSigningAlgorithm.ES256,
             Pem = privatePem,
         });
         options.Mfa.AuthenticatorIssuer = "Identity Dapper Demo";

@@ -12,6 +12,9 @@ BEGIN EXECUTE IMMEDIATE 'CREATE TABLE "identityjwt_mfa" ( row_key VARCHAR2(64) N
 BEGIN EXECUTE IMMEDIATE 'CREATE TABLE "identityjwt_revocations" ( row_key VARCHAR2(64) NOT NULL PRIMARY KEY, payload CLOB NOT NULL, expiry NUMBER(19) NOT NULL, scope_key VARCHAR2(64), owner_key VARCHAR2(64), ordinal INTEGER NOT NULL, revoked NUMBER(19), reason VARCHAR2(128) )'; EXCEPTION WHEN OTHERS THEN IF SQLCODE <> -955 THEN RAISE; END IF; END;
 /
 
+BEGIN EXECUTE IMMEDIATE 'CREATE TABLE "identityjwt_access" ( row_key VARCHAR2(64) NOT NULL PRIMARY KEY, payload CLOB NOT NULL, expiry NUMBER(19) NOT NULL, scope_key VARCHAR2(64), owner_key VARCHAR2(64), ordinal INTEGER NOT NULL, revoked NUMBER(19), reason VARCHAR2(128) )'; EXCEPTION WHEN OTHERS THEN IF SQLCODE <> -955 THEN RAISE; END IF; END;
+/
+
 BEGIN EXECUTE IMMEDIATE 'CREATE TABLE "identityjwt_kinds" ( row_key VARCHAR2(64) NOT NULL PRIMARY KEY, payload CLOB NOT NULL, expiry NUMBER(19) NOT NULL, scope_key VARCHAR2(64), owner_key VARCHAR2(64), ordinal INTEGER NOT NULL, revoked NUMBER(19), reason VARCHAR2(128) )'; EXCEPTION WHEN OTHERS THEN IF SQLCODE <> -955 THEN RAISE; END IF; END;
 /
 
@@ -33,6 +36,18 @@ BEGIN EXECUTE IMMEDIATE 'CREATE INDEX "identityjwt_m_exp" ON "identityjwt_mfa" (
 BEGIN EXECUTE IMMEDIATE 'CREATE INDEX "identityjwt_v_exp" ON "identityjwt_revocations" (expiry, row_key)'; EXCEPTION WHEN OTHERS THEN IF SQLCODE <> -955 THEN RAISE; END IF; END;
 /
 
+BEGIN EXECUTE IMMEDIATE 'CREATE INDEX "identityjwt_a_scope" ON "identityjwt_access" (scope_key)'; EXCEPTION WHEN OTHERS THEN IF SQLCODE <> -955 THEN RAISE; END IF; END;
+/
+
+BEGIN EXECUTE IMMEDIATE 'CREATE INDEX "identityjwt_a_owner" ON "identityjwt_access" (owner_key)'; EXCEPTION WHEN OTHERS THEN IF SQLCODE <> -955 THEN RAISE; END IF; END;
+/
+
+BEGIN EXECUTE IMMEDIATE 'CREATE INDEX "identityjwt_a_ord" ON "identityjwt_access" (ordinal)'; EXCEPTION WHEN OTHERS THEN IF SQLCODE <> -955 THEN RAISE; END IF; END;
+/
+
+BEGIN EXECUTE IMMEDIATE 'CREATE INDEX "identityjwt_a_exp" ON "identityjwt_access" (expiry, row_key)'; EXCEPTION WHEN OTHERS THEN IF SQLCODE <> -955 THEN RAISE; END IF; END;
+/
+
 BEGIN EXECUTE IMMEDIATE 'CREATE INDEX "identityjwt_k_ord" ON "identityjwt_kinds" (ordinal)'; EXCEPTION WHEN OTHERS THEN IF SQLCODE <> -955 THEN RAISE; END IF; END;
 /
 
@@ -47,6 +62,8 @@ MERGE INTO "identityjwt_locks" t USING (SELECT 'refresh' bucket FROM dual) s ON 
 MERGE INTO "identityjwt_locks" t USING (SELECT 'mfa' bucket FROM dual) s ON (t.bucket = s.bucket) WHEN NOT MATCHED THEN INSERT (bucket, stamp) VALUES (s.bucket, 0);
 
 MERGE INTO "identityjwt_locks" t USING (SELECT 'revocations' bucket FROM dual) s ON (t.bucket = s.bucket) WHEN NOT MATCHED THEN INSERT (bucket, stamp) VALUES (s.bucket, 0);
+
+MERGE INTO "identityjwt_locks" t USING (SELECT 'access' bucket FROM dual) s ON (t.bucket = s.bucket) WHEN NOT MATCHED THEN INSERT (bucket, stamp) VALUES (s.bucket, 0);
 
 MERGE INTO "identityjwt_locks" t USING (SELECT 'catalog' bucket FROM dual) s ON (t.bucket = s.bucket) WHEN NOT MATCHED THEN INSERT (bucket, stamp) VALUES (s.bucket, 0);
 
