@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security.Cryptography;
+using AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Options;
 
 namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Test.Fakes;
 
@@ -9,17 +10,36 @@ internal static class Rfc6238TestHelper
 {
     private const string Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
-    [SuppressMessage("Security", "CA5350:Do Not Use Weak Cryptographic Algorithms", Justification = "RFC 6238 TOTP specifies HMAC-SHA1.")]
-    public static string ComputeTotp(string base32Secret, DateTimeOffset timestampUtc)
+    [SuppressMessage("Security", "CA5350:Do Not Use Weak Cryptographic Algorithms", Justification = "RFC 6238 TOTP specifies HMAC-SHA1 as default alongside HMAC-SHA256 and HMAC-SHA512.")]
+    public static string ComputeTotp(
+        string base32Secret,
+        DateTimeOffset timestampUtc,
+        TotpHashAlgorithm algorithm = TotpHashAlgorithm.Sha1)
     {
         var key = DecodeBase32(base32Secret);
+        return ComputeTotpFromRawKey(key, timestampUtc, algorithm);
+    }
+
+    [SuppressMessage("Security", "CA5350:Do Not Use Weak Cryptographic Algorithms", Justification = "RFC 6238 TOTP specifies HMAC-SHA1 as default alongside HMAC-SHA256 and HMAC-SHA512.")]
+    public static string ComputeTotpFromRawKey(
+        ReadOnlySpan<byte> key,
+        DateTimeOffset timestampUtc,
+        TotpHashAlgorithm algorithm = TotpHashAlgorithm.Sha1)
+    {
         var counter = timestampUtc.ToUnixTimeSeconds() / 30L;
         Span<byte> counterBytes = stackalloc byte[8];
         BinaryPrimitives.WriteInt64BigEndian(counterBytes, counter);
 
-        Span<byte> hmac = stackalloc byte[HMACSHA1.HashSizeInBytes];
-        HMACSHA1.HashData(key, counterBytes, hmac);
+        Span<byte> hmacBuffer = stackalloc byte[HMACSHA512.HashSizeInBytes];
+        var hashLen = algorithm switch
+        {
+            TotpHashAlgorithm.Sha1 => HMACSHA1.HashData(key, counterBytes, hmacBuffer),
+            TotpHashAlgorithm.Sha256 => HMACSHA256.HashData(key, counterBytes, hmacBuffer),
+            TotpHashAlgorithm.Sha512 => HMACSHA512.HashData(key, counterBytes, hmacBuffer),
+            _ => throw new ArgumentOutOfRangeException(nameof(algorithm)),
+        };
 
+        var hmac = hmacBuffer[..hashLen];
         var offset = hmac[^1] & 0x0F;
         var binary = ((hmac[offset] & 0x7F) << 24)
                      | (hmac[offset + 1] << 16)

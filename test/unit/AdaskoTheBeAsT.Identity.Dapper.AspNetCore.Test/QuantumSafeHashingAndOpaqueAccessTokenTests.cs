@@ -287,6 +287,7 @@ public sealed class QuantumSafeHashingAndOpaqueAccessTokenTests
                 options.SigningKeys.Clear();
                 options.AccessTokenFormat = AccessTokenFormat.Opaque;
                 options.AccessTokenValidationMode = AccessTokenValidationMode.JwtOrOpaque;
+#pragma warning disable CS0618 // Intentionally verifies retiring ES256 JWT validation during opaque-token migration
                 options.SigningKeys.Add(new EcdsaSigningKey
                 {
                     Kid = "legacy-pub-only",
@@ -318,9 +319,11 @@ public sealed class QuantumSafeHashingAndOpaqueAccessTokenTests
         {
             Kid = "legacy-pub-only",
             Algorithm = EcdsaSigningAlgorithm.ES256,
+            AllowDeprecatedAlgorithmForSigning = true,
             Pem = privatePem,
             IsActiveSigningKey = true,
         });
+#pragma warning restore CS0618
         using var legacySigner = new DefaultJwtSigningCredentialsProvider(MSOptions.Create(legacyIssuerOpts));
         var legacyGenerator = new JwtTokenGenerator(MSOptions.Create(legacyIssuerOpts), legacySigner, harness.TimeProvider);
         var legacyJwt = await legacyGenerator.GenerateAccessTokenAsync(

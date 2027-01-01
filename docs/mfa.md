@@ -15,7 +15,11 @@ Enrollment answers **“Which factors can this account use?”** Sign-in verific
 1. `POST /mfa/authenticator/setup` with your bearer token or your **enrollment** `mfaChallengeToken`. This stages a pending key but does not enable the factor.
 2. Show a QR or the manual `sharedKey`. `.AddMfaQrCodeSvg()` returns `qrCodeSvg`; render it through an encoded SVG image URL, not HTML injection. If you prefer client rendering, turn `authenticatorUri` into a QR locally. Never send it to a third-party QR service. Register a custom renderer using `.AddMfaQrCodeGenerator<TUser,TGenerator>()`.
 3. `POST /mfa/authenticator/confirm` with `code` and, for bootstrap enrollment, `mfaChallengeToken`. A successful bootstrap can return a nested `loginResponse`. In settings enrollment, use a fresh sign-in to get an MFA-assured session.
-4. Display any returned `recoveryCodes` once and discard the setup secret. Use a shared, protected Data Protection key ring in production. Existing authenticator secrets remain compatible with the TOTP implementation.
+4. Display any returned `recoveryCodes` once and discard the setup secret. Use a shared, protected Data Protection key ring in production. Existing SHA-1 authenticator secrets remain compatible with the default TOTP configuration.
+
+#### TOTP hash algorithm (`AuthenticatorHashAlgorithm`)
+
+By default, `options.Mfa.AuthenticatorHashAlgorithm` is `TotpHashAlgorithm.Sha1` (20-byte / 160-bit secret) because several widely used consumer mobile authenticator apps ignore the `algorithm=` parameter in `otpauth://totp/` URIs. Ahead of NIST's December 31, 2030 `HMAC-SHA1` cutoff (see [ADR 0002](adr/0002-align-algorithms-with-nist-dec-2026-pqc-timelines.md)), deployments whose users run RFC 6238-compliant authenticators can opt into `TotpHashAlgorithm.Sha256` (32-byte secret, emits `&algorithm=SHA256`) or `TotpHashAlgorithm.Sha512` (64-byte secret, emits `&algorithm=SHA512`). Changing this option applies to both enrollment and verification, so plan user re-enrollment when switching hash modes.
 
 ### Sign-in branches
 

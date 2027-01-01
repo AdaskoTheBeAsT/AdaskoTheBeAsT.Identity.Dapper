@@ -1,5 +1,41 @@
 # Migration guide
 
+## Migrating from 6.x to 7.0.0
+
+Version `7.0.0` aligns `AdaskoTheBeAsT.Identity.Dapper.AspNetCore` with the December 30, 2026 NIST/USG post-quantum statement and NIST Crypto Transitions Timelines (`crypto-status.json` v0.1.0). See [ADR 0002](docs/adr/0002-align-algorithms-with-nist-dec-2026-pqc-timelines.md) for the full rationale and algorithm timeline table.
+
+**No database schema changes are required** when upgrading from `6.0.0` to `7.0.0`.
+
+### 1. Review ECDSA defaults and deprecated `ES256` active signing
+
+- `EcdsaSigningKey.Algorithm` now defaults to `EcdsaSigningAlgorithm.ES384` (NIST P-384) instead of `ES256`, and `JwtSigningKeyConfigurationEntry.Algorithm` defaults to `"ES384"`.
+- `EcdsaSigningAlgorithm.ES256` is now marked `[Obsolete]` because NIST deprecated ECDSA P-256 on December 30, 2026 (disallowed for signing starting January 1, 2028).
+- Active `ES256` signing (`IsActiveSigningKey = true`) now fails closed at startup unless you explicitly opt in during transition with `AllowDeprecatedAlgorithmForSigning = true`.
+- Retiring `ES256` verification keys (`IsActiveSigningKey = false` on the issuer or validation keys in resource APIs) continue to verify with **no opt-in required**.
+
+Recommended migration path:
+
+1. **Best (PQC-capable OS where `MLDsa.IsSupported` is `true`):** Rotate active signing to `MlDsaSigningKey` with `MLDsa65` (NIST recommended default) or `MLDsa87` (CNSA 2.0), keeping the retiring `ES256` public key with `IsActiveSigningKey = false` during the token-lifetime overlap window.
+2. **Interim classical (OSes without FIPS 204 support):** Rotate active signing to `EcdsaSigningAlgorithm.ES384` (NIST P-384), `EcdsaSigningAlgorithm.ES512` (NIST P-521), or RSA >= 2048 bits (`PS256`/`PS384`/`PS512`/`RS256`/`RS384`/`RS512`; >= 3072-bit `PS384`/`RS384` for CNSA 1.0). All are NIST Acceptable through December 31, 2028.
+3. **Zero asymmetric wire overhead:** Switch to `AccessTokenFormat.Opaque` with `TokenSecretHashAlgorithm.HmacSha256`/`384`/`512` or `HmacSha3_256`/`384`/`512`.
+4. **Temporary transition opt-in (prior to January 1, 2028):** If you must continue issuing `ES256` tokens while migrating consumers, set `AllowDeprecatedAlgorithmForSigning = true` on the active `EcdsaSigningKey` (or `"AllowDeprecatedAlgorithmForSigning": true` in `appsettings.json`).
+
+### 2. Verify ECDSA keys use NIST prime-field curves
+
+`EcdsaSigningKey` now validates the exact NIST prime-field curve OID (`1.2.840.10045.3.1.7` for P-256, `1.3.132.0.34` for P-384, `1.3.132.0.35` for P-521) in addition to bit length. Non-NIST curves (such as `secp256k1` or Brainpool) are rejected. If you must use a non-NIST curve, supply a `CustomSigningKey`.
+
+### 3. Optional: Upgrade TOTP authenticator hashing off HMAC-SHA1
+
+NIST deprecated `HMAC-SHA1` generation through December 31, 2030 (disallowed from January 1, 2031). `IdentityJwtMfaOptions.AuthenticatorHashAlgorithm` remains `TotpHashAlgorithm.Sha1` by default for compatibility with consumer mobile authenticators that ignore the `otpauth://` `algorithm` parameter.
+
+For enterprise or controlled authenticator clients that support RFC 6238 SHA-256 or SHA-512 (for example 1Password, Bitwarden, FreeOTP+, Aegis, KeePassXC):
+
+```csharp
+options.Mfa.AuthenticatorHashAlgorithm = TotpHashAlgorithm.Sha256; // or TotpHashAlgorithm.Sha512
+```
+
+> Note: Changing `AuthenticatorHashAlgorithm` affects verification of existing enrolled TOTP secrets. Plan re-enrollment when migrating users from SHA-1 to SHA-256 or SHA-512.
+
 ## Migrating from 5.x to 6.0.0
 
 Version `6.0.0` is a major release introducing post-quantum ML-DSA JWT signing (FIPS 204 / RFC 9964), a crypto-agile polymorphic signing-key architecture with per-`kid` algorithm binding, configurable HMAC-SHA2/SHA3 token hashing, and optional store-backed opaque access tokens.

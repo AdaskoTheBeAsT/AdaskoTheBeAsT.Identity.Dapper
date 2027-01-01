@@ -47,10 +47,12 @@ The `6.0.0` architecture explicitly supports adding Composite ML-DSA, SLH-DSA, o
 
 ## Revisit Criteria
 
-Revisit this ADR and implement first-class support in a `6.x` minor release when:
+Revisit this ADR and implement first-class support in a future minor release (`7.x+`) when:
 
 - IETF JOSE publishes a stable RFC assigning `alg` and JWK representations for Composite ML-DSA or SLH-DSA; **and**
 - .NET (`System.Security.Cryptography`) and `Microsoft.IdentityModel.Tokens` ship GA `SecurityKey` / `ICryptoProvider` support for those algorithms.
+
+> **December 30, 2026 Review Note:** Reaffirmed in [ADR 0002](0002-align-algorithms-with-nist-dec-2026-pqc-timelines.md) following the December 30, 2026 NIST/USG post-quantum statement and updated Crypto Transitions Timelines. Neither Composite ML-DSA (`draft-ietf-jose-pq-composite-sigs`) nor SLH-DSA (`draft-ietf-cose-sphincs-plus`) has a finalized IETF JOSE RFC or GA .NET / `Microsoft.IdentityModel.Tokens` JWT primitive yet, so this deferral remains in effect for `7.0.0`.
 
 ## Consequences
 

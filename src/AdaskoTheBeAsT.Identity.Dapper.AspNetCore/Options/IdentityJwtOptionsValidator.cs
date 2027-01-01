@@ -73,6 +73,14 @@ public sealed class IdentityJwtOptionsValidator : IValidateOptions<IdentityJwtOp
             failures.Add("Mfa.AuthenticatorIssuer must be specified.");
         }
 
+        if (mfa.AuthenticatorHashAlgorithm is not (
+            TotpHashAlgorithm.Sha1 or
+            TotpHashAlgorithm.Sha256 or
+            TotpHashAlgorithm.Sha512))
+        {
+            failures.Add("Mfa.AuthenticatorHashAlgorithm must be a supported TotpHashAlgorithm value.");
+        }
+
         if (mfa.ChallengeLifetime <= TimeSpan.Zero || mfa.ChallengeLifetime > TimeSpan.FromHours(1))
         {
             failures.Add("Mfa.ChallengeLifetime must be positive and at most 1 hour.");

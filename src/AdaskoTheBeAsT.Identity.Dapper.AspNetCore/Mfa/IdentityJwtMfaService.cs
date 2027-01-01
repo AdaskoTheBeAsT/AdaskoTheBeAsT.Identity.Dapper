@@ -365,7 +365,8 @@ internal sealed class IdentityJwtMfaService<TUser> : IIdentityJwtMfaService<TUse
         CancellationToken cancellationToken)
     {
         var nowUtc = _timeProvider.GetUtcNow();
-        if (!TotpCodeHelper.TryValidateCode(pendingKey, rawCode, nowUtc, out var matchedStep))
+        var hashAlgorithm = _optionsMonitor.CurrentValue.Mfa.AuthenticatorHashAlgorithm;
+        if (!TotpCodeHelper.TryValidateCode(pendingKey, rawCode, nowUtc, out var matchedStep, hashAlgorithm))
         {
             return JwtServiceResult<JwtMfaAuthenticatorConfirmResponse>.Fail(
                 JwtOperationStatus.InvalidRequest,
@@ -536,7 +537,8 @@ internal sealed class IdentityJwtMfaService<TUser> : IIdentityJwtMfaService<TUse
     private async Task<JwtMfaAuthenticatorSetupResponse> StageAuthenticatorForUserAsync(TUser user)
     {
         var options = _optionsMonitor.CurrentValue;
-        var rawSecret = TotpCodeHelper.GenerateSecretBase32();
+        var hashAlgorithm = options.Mfa.AuthenticatorHashAlgorithm;
+        var rawSecret = TotpCodeHelper.GenerateSecretBase32(hashAlgorithm);
         await _tokenManager.SetPendingAuthenticatorKeyAsync(user, rawSecret).ConfigureAwait(false);
 
         var accountName = await _userManager.GetEmailAsync(user).ConfigureAwait(false)
@@ -547,7 +549,7 @@ internal sealed class IdentityJwtMfaService<TUser> : IIdentityJwtMfaService<TUse
             ? options.Issuer
             : options.Mfa.AuthenticatorIssuer;
 
-        var otpAuthUri = TotpCodeHelper.BuildOtpAuthUri(issuer, accountName, rawSecret);
+        var otpAuthUri = TotpCodeHelper.BuildOtpAuthUri(issuer, accountName, rawSecret, hashAlgorithm);
         var sharedKey = TotpCodeHelper.FormatKeyForManualEntry(rawSecret);
         var qrCodeSvg = _qrCodeGenerator?.GenerateSvg(otpAuthUri);
 

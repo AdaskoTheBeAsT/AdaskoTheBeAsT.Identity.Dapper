@@ -33,7 +33,7 @@ public sealed class JwksAndKeyProviderCoverageTests
             new("x509-rsa", new X509SecurityKey(rsaCert), JwtAlgorithmNames.RS256, IsPostQuantum: false),
             new("jwk-rsa", rsaJwkWithX5c, JwtAlgorithmNames.PS256, IsPostQuantum: false),
             new("jwk-oct", new JsonWebKey { Kty = JsonWebAlgorithmsKeyTypes.Octet, K = "secret" }, JwtAlgorithmNames.HS256, IsPostQuantum: false),
-            new("jwk-empty", new JsonWebKey { Kty = string.Empty }, JwtAlgorithmNames.ES256, IsPostQuantum: false),
+            new("jwk-empty", new JsonWebKey { Kty = string.Empty }, JwtAlgorithmNames.ES384, IsPostQuantum: false),
         };
 
         var provider = new DefaultJwtJwksProvider(new StubValidationKeysProvider(entries));
@@ -105,7 +105,7 @@ public sealed class JwksAndKeyProviderCoverageTests
             .Should().Throw<InvalidOperationException>()
             .WithMessage("*No active JwtSigningKey*");
 
-        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
         var validSigningOptions = new IdentityJwtOptions
         {
             Issuer = "https://auth.example.test",
@@ -114,7 +114,7 @@ public sealed class JwksAndKeyProviderCoverageTests
         validSigningOptions.SigningKeys.Add(new EcdsaSigningKey
         {
             Kid = "ec-1",
-            Algorithm = EcdsaSigningAlgorithm.ES256,
+            Algorithm = EcdsaSigningAlgorithm.ES384,
             Pem = ecdsa.ExportECPrivateKeyPem(),
             IsActiveSigningKey = true,
         });
@@ -132,7 +132,7 @@ public sealed class JwksAndKeyProviderCoverageTests
     [Fact]
     public void ValidationKeysProviderHandlesMissingKeysPartialFailureNullAlgorithmAndDoubleDispose()
     {
-        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
 
         var emptyValidationOptions = new IdentityJwtValidationOptions
         {
@@ -150,7 +150,7 @@ public sealed class JwksAndKeyProviderCoverageTests
         partiallyInvalidValidationOptions.SigningKeys.Add(new EcdsaSigningKey
         {
             Kid = "ec-ok",
-            Algorithm = EcdsaSigningAlgorithm.ES256,
+            Algorithm = EcdsaSigningAlgorithm.ES384,
             Pem = ecdsa.ExportSubjectPublicKeyInfoPem(),
             IsActiveSigningKey = false,
         });
@@ -162,7 +162,7 @@ public sealed class JwksAndKeyProviderCoverageTests
         validValidationOptions.SigningKeys.Add(new EcdsaSigningKey
         {
             Kid = "ec-ok",
-            Algorithm = EcdsaSigningAlgorithm.ES256,
+            Algorithm = EcdsaSigningAlgorithm.ES384,
             Pem = ecdsa.ExportSubjectPublicKeyInfoPem(),
             IsActiveSigningKey = false,
         });
@@ -207,7 +207,7 @@ public sealed class JwksAndKeyProviderCoverageTests
     [Fact]
     public void JwtTokenGeneratorValidatesContextIdsAndEmitsMultipleAudiences()
     {
-        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
         var options = new IdentityJwtOptions
         {
             Issuer = "https://auth.example.test",
@@ -218,7 +218,7 @@ public sealed class JwksAndKeyProviderCoverageTests
         options.SigningKeys.Add(new EcdsaSigningKey
         {
             Kid = "ec-multi-aud",
-            Algorithm = EcdsaSigningAlgorithm.ES256,
+            Algorithm = EcdsaSigningAlgorithm.ES384,
             Pem = ecdsa.ExportECPrivateKeyPem(),
             IsActiveSigningKey = true,
         });

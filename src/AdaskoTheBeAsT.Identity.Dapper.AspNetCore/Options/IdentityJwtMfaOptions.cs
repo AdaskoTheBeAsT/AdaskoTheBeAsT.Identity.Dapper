@@ -8,6 +8,8 @@ public sealed class IdentityJwtMfaOptions
 
     public string AuthenticatorIssuer { get; set; } = "IdentityApi";
 
+    public TotpHashAlgorithm AuthenticatorHashAlgorithm { get; set; } = TotpHashAlgorithm.Sha1;
+
     public TimeSpan ChallengeLifetime { get; set; } = TimeSpan.FromMinutes(5);
 
     public int MaxChallengeAttempts { get; set; } = 5;

@@ -7,7 +7,7 @@ $repo = Split-Path $PSScriptRoot -Parent
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("identity-package-smoke-" + [guid]::NewGuid().ToString('N'))
 $feed = Join-Path $scratch 'feed'
 $consumer = Join-Path $scratch 'consumer'
-$version = '6.0.0-quality-smoke'
+$version = '7.0.0-quality-smoke'
 $frameworks = @('net10.0', 'net11.0')
 $targetFrameworks = $frameworks -join ';'
 $providers = @(
@@ -455,11 +455,11 @@ internal static class Program
                 o.Issuer = "https://smoke-issuer.example";
                 o.Audiences.Add("smoke-api");
                 o.TokenHashKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
-                using var checkKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+                using var checkKey = ECDsa.Create(ECCurve.NamedCurves.nistP384);
                 o.SigningKeys.Add(new EcdsaSigningKey
                 {
                     Kid = "check",
-                    Algorithm = EcdsaSigningAlgorithm.ES256,
+                    Algorithm = EcdsaSigningAlgorithm.ES384,
                     Pem = checkKey.ExportECPrivateKeyPem(),
                     IsActiveSigningKey = true,
                 });
@@ -504,7 +504,7 @@ internal static class Program
                 PRIMARY KEY(UserId, LoginProvider, Name));
             """);
 
-        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
         var privatePem = ecdsa.ExportECPrivateKeyPem();
         var publicPem = ecdsa.ExportSubjectPublicKeyInfoPem();
         await File.WriteAllTextAsync(publicKeyOut, publicPem);
@@ -532,8 +532,8 @@ internal static class Program
                 o.TokenHashKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
                 o.SigningKeys.Add(new EcdsaSigningKey
                 {
-                    Kid = "smoke-es256-1",
-                    Algorithm = EcdsaSigningAlgorithm.ES256,
+                    Kid = "smoke-es384-1",
+                    Algorithm = EcdsaSigningAlgorithm.ES384,
                     Pem = privatePem,
                     IsActiveSigningKey = true,
                 });
@@ -797,8 +797,8 @@ internal static class Program
             o.Audiences.Add("smoke-api");
             o.SigningKeys.Add(new EcdsaSigningKey
             {
-                Kid = "smoke-es256-1",
-                Algorithm = EcdsaSigningAlgorithm.ES256,
+                Kid = "smoke-es384-1",
+                Algorithm = EcdsaSigningAlgorithm.ES384,
                 Pem = publicPem,
                 IsActiveSigningKey = false,
             });
@@ -871,7 +871,7 @@ internal static class Program
     Restore-Consumer $jwtResourceProject @($corePackage, $aspNetPackage)
     foreach ($issuerFramework in $frameworks) {
         $resourceFramework = $frameworks | Where-Object { $_ -ne $issuerFramework }
-        $publicKeyFile = Join-Path $scratch "$issuerFramework-es256-pub.pem"
+        $publicKeyFile = Join-Path $scratch "$issuerFramework-es384-pub.pem"
         $issuedJwtFile = Join-Path $scratch "$issuerFramework-issued-mfa.jwt"
         Write-Host "Running JWT package consumers with $issuerFramework issuing and $resourceFramework validating."
         Invoke-DotNet run --project $jwtIssuerProject --no-restore -c $Configuration -f $issuerFramework -- $publicKeyFile $issuedJwtFile

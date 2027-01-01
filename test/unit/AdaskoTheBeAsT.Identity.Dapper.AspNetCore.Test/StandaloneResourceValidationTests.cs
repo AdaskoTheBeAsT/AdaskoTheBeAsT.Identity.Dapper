@@ -30,7 +30,7 @@ public sealed class StandaloneResourceValidationTests
     public async Task StandaloneResourceApiValidatesPublicKeyTokensAndMfaPolicyWithoutIdentityStoresAsync(bool useLegacyTokenValidator)
     {
         var ct = TestContext.Current.CancellationToken;
-        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
         var privatePem = ecdsa.ExportECPrivateKeyPem();
         var publicPem = ecdsa.ExportSubjectPublicKeyInfoPem();
         var time = new AdjustableTimeProvider();
@@ -76,7 +76,7 @@ public sealed class StandaloneResourceValidationTests
         issuerOptions.SigningKeys.Add(new EcdsaSigningKey
         {
             Kid = "ec-idp-1",
-            Algorithm = EcdsaSigningAlgorithm.ES256,
+            Algorithm = EcdsaSigningAlgorithm.ES384,
             Pem = privatePem,
             IsActiveSigningKey = true,
         });
@@ -106,7 +106,7 @@ public sealed class StandaloneResourceValidationTests
                 v.SigningKeys.Add(new EcdsaSigningKey
                 {
                     Kid = "ec-idp-1",
-                    Algorithm = EcdsaSigningAlgorithm.ES256,
+                    Algorithm = EcdsaSigningAlgorithm.ES384,
                     Pem = publicPem,
                     IsActiveSigningKey = false,
                 });

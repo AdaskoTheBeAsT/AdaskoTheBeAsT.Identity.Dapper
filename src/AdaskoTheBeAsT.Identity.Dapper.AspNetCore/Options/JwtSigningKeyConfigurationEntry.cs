@@ -8,9 +8,11 @@ public sealed class JwtSigningKeyConfigurationEntry
 
     public string? Type { get; set; }
 
-    public string Algorithm { get; set; } = JwtAlgorithmNames.ES256;
+    public string Algorithm { get; set; } = JwtAlgorithmNames.ES384;
 
     public bool IsActiveSigningKey { get; set; } = true;
+
+    public bool AllowDeprecatedAlgorithmForSigning { get; set; }
 
     public string? Pem { get; set; }
 
@@ -30,11 +32,17 @@ public sealed class JwtSigningKeyConfigurationEntry
             JwtAlgorithmNames.MLDsa44 => CreateMlDsa(MlDsaSigningAlgorithm.MLDsa44),
             JwtAlgorithmNames.MLDsa65 => CreateMlDsa(MlDsaSigningAlgorithm.MLDsa65),
             JwtAlgorithmNames.MLDsa87 => CreateMlDsa(MlDsaSigningAlgorithm.MLDsa87),
+#pragma warning disable CS0618 // Retained for retiring ES256 verification and explicit opt-in transition signing
             JwtAlgorithmNames.ES256 => CreateEcdsa(EcdsaSigningAlgorithm.ES256),
+#pragma warning restore CS0618
             JwtAlgorithmNames.ES384 => CreateEcdsa(EcdsaSigningAlgorithm.ES384),
+            JwtAlgorithmNames.ES512 => CreateEcdsa(EcdsaSigningAlgorithm.ES512),
             JwtAlgorithmNames.PS256 => CreateRsa(RsaSigningAlgorithm.PS256),
             JwtAlgorithmNames.PS384 => CreateRsa(RsaSigningAlgorithm.PS384),
+            JwtAlgorithmNames.PS512 => CreateRsa(RsaSigningAlgorithm.PS512),
             JwtAlgorithmNames.RS256 => CreateRsa(RsaSigningAlgorithm.RS256),
+            JwtAlgorithmNames.RS384 => CreateRsa(RsaSigningAlgorithm.RS384),
+            JwtAlgorithmNames.RS512 => CreateRsa(RsaSigningAlgorithm.RS512),
             JwtAlgorithmNames.HS256 => CreateHmac(HmacSigningAlgorithm.HS256),
             JwtAlgorithmNames.HS384 => CreateHmac(HmacSigningAlgorithm.HS384),
             JwtAlgorithmNames.HS512 => CreateHmac(HmacSigningAlgorithm.HS512),
@@ -90,6 +98,7 @@ public sealed class JwtSigningKeyConfigurationEntry
             Kid = Kid,
             Algorithm = alg,
             IsActiveSigningKey = IsActiveSigningKey,
+            AllowDeprecatedAlgorithmForSigning = AllowDeprecatedAlgorithmForSigning,
             Pem = Pem,
         };
 

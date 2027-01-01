@@ -187,7 +187,7 @@ public sealed class OpaqueTokenAndValidationPipelineCoverageTests
     [Fact]
     public async Task JwtBearerPostConfigureCoversThreeArgCtorSchemeMismatchRawJwtResolverAndMissingOpaqueDepsAsync()
     {
-        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
         var validationOptions = CreateEcdsaValidationOptions(ecdsa);
 
         using var keysProvider = new DefaultJwtValidationKeysProvider(MSOptions.Create(validationOptions));
@@ -242,7 +242,7 @@ public sealed class OpaqueTokenAndValidationPipelineCoverageTests
     [Fact]
     public async Task JwtBearerPostConfigureCoversChallengeErrorSanitizationAndUnknownSecurityTokenAsync()
     {
-        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
         var validationOptions = CreateEcdsaValidationOptions(ecdsa);
 
         using var keysProvider = new DefaultJwtValidationKeysProvider(MSOptions.Create(validationOptions));
@@ -305,7 +305,7 @@ public sealed class OpaqueTokenAndValidationPipelineCoverageTests
         options.SigningKeys.Add(new EcdsaSigningKey
         {
             Kid = "ec-1",
-            Algorithm = EcdsaSigningAlgorithm.ES256,
+            Algorithm = EcdsaSigningAlgorithm.ES384,
             Pem = ecdsa.ExportECPrivateKeyPem(),
             IsActiveSigningKey = true,
         });

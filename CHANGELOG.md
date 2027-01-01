@@ -1,6 +1,23 @@
 # Changelog
 
-## 6.0.0 - Unreleased
+## 7.0.0 - Unreleased
+
+### Breaking changes
+
+- Aligned cryptographic defaults and runtime guardrails with the December 30, 2026 NIST/USG post-quantum statement and updated NIST Crypto Transitions Timelines (`crypto-status.json` v0.1.0). See [ADR 0002](docs/adr/0002-align-algorithms-with-nist-dec-2026-pqc-timelines.md).
+- Changed `EcdsaSigningKey.Algorithm` default from `EcdsaSigningAlgorithm.ES256` to `EcdsaSigningAlgorithm.ES384` (NIST P-384) and `JwtSigningKeyConfigurationEntry.Algorithm` default from `"ES256"` to `"ES384"`.
+- Marked `EcdsaSigningAlgorithm.ES256` with `[Obsolete]` (NIST deprecated ECDSA P-256 on December 30, 2026; disallowed for signing from January 1, 2028) and made active `ES256` signing fail closed at startup unless `EcdsaSigningKey.AllowDeprecatedAlgorithmForSigning = true` is explicitly set. Retiring `ES256` verification keys (`IsActiveSigningKey = false` or resource API validators) continue working without opt-in.
+- Enforced exact NIST prime-field curve OID validation in `EcdsaSigningKey` (`1.2.840.10045.3.1.7` for P-256, `1.3.132.0.34` for P-384, `1.3.132.0.35` for P-521), rejecting non-NIST curves such as `secp256k1` or Brainpool even when bit lengths match.
+
+### Added
+
+- NIST-acceptable interim asymmetric algorithms: `EcdsaSigningAlgorithm.ES512` (NIST P-521), `RsaSigningAlgorithm.PS512`, `RsaSigningAlgorithm.RS384`, and `RsaSigningAlgorithm.RS512` (plus matching `JwtAlgorithmNames` constants and `JwtSigningKeyConfigurationEntry` bindings).
+- Configurable RFC 6238 TOTP hash algorithm via `TotpHashAlgorithm` (`Sha1`, `Sha256`, `Sha512`) and `IdentityJwtMfaOptions.AuthenticatorHashAlgorithm` (default `Sha1` for consumer mobile app compatibility; `Sha256`/`Sha512` generate 32/64-byte secrets and emit `&algorithm=SHA256`/`&algorithm=SHA512` in `otpauth://` URIs ahead of NIST's December 31, 2030 HMAC-SHA1 cutoff).
+- Architecture Decision Record [`docs/adr/0002-align-algorithms-with-nist-dec-2026-pqc-timelines.md`](docs/adr/0002-align-algorithms-with-nist-dec-2026-pqc-timelines.md) and December 30, 2026 review note on [ADR 0001](docs/adr/0001-defer-composite-mldsa-and-slh-dsa.md).
+
+See the [7.0.0 migration guide](MIGRATION.md#migrating-from-6x-to-700) for upgrade steps.
+
+## 6.0.0 - 2026-12-21
 
 ### Breaking changes
 

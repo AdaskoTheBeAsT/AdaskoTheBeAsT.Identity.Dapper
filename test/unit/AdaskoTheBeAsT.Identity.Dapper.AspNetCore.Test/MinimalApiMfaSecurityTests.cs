@@ -138,6 +138,73 @@ public sealed partial class MinimalApiMfaSecurityTests
         status.Should().Be(accepted ? HttpStatusCode.OK : HttpStatusCode.Unauthorized);
     }
 
+    [Theory]
+    [InlineData(TotpHashAlgorithm.Sha256, "SHA256", 52)]
+    [InlineData(TotpHashAlgorithm.Sha512, "SHA512", 103)]
+    public async Task AuthenticatorSupportsSha256AndSha512TotpEndToEndAsync(
+        TotpHashAlgorithm algorithm,
+        string expectedUriAlgorithm,
+        int expectedUnformattedBase32Length)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var harness = await JwtTestHostHarness.CreateAsync(
+            configureOptions: o => o.Mfa.AuthenticatorHashAlgorithm = algorithm);
+        await harness.SeedUserAsync("sha2-totp-user", "Secret123!");
+        var login = await LoginPasswordAsync(harness.Client, "sha2-totp-user", "Secret123!", ct);
+
+        using var setupResp = await SendBearerPostAsync(
+            harness.Client,
+            "/auth/mfa/authenticator/setup",
+            login.AccessToken!,
+            new JwtMfaAuthenticatorSetupRequest(),
+            ct);
+        setupResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var setup = (await setupResp.Content.ReadFromJsonAsync<JwtMfaAuthenticatorSetupResponse>(ct))!;
+        var secret = setup.SharedKey.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
+        secret.Should().HaveLength(expectedUnformattedBase32Length);
+        setup.AuthenticatorUri.Should().Contain($"&algorithm={expectedUriAlgorithm}&digits=6&period=30");
+
+        var now = harness.TimeProvider.GetUtcNow();
+        var wrongSha1Code = Rfc6238TestHelper.ComputeTotp(setup.SharedKey, now, TotpHashAlgorithm.Sha1);
+        var validCode = Rfc6238TestHelper.ComputeTotp(setup.SharedKey, now, algorithm);
+
+        if (!string.Equals(wrongSha1Code, validCode, StringComparison.Ordinal))
+        {
+            var wrongStatus = await PostBearerStatusAsync(
+                harness.Client,
+                "/auth/mfa/authenticator/confirm",
+                login.AccessToken!,
+                new JwtMfaAuthenticatorConfirmRequest { Code = wrongSha1Code },
+                ct);
+            wrongStatus.Should().Be(HttpStatusCode.BadRequest);
+        }
+
+        using var confirmResp = await SendBearerPostAsync(
+            harness.Client,
+            "/auth/mfa/authenticator/confirm",
+            login.AccessToken!,
+            new JwtMfaAuthenticatorConfirmRequest { Code = validCode },
+            ct);
+        confirmResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        harness.TimeProvider.Advance(TimeSpan.FromSeconds(30));
+        var challenge = await LoginPasswordAsync(harness.Client, "sha2-totp-user", "Secret123!", ct);
+        challenge.TwoFactorRequired.Should().BeTrue();
+
+        var loginCode = Rfc6238TestHelper.ComputeTotp(setup.SharedKey, harness.TimeProvider.GetUtcNow(), algorithm);
+        var verifyStatus = await PostJsonStatusAsync(
+            harness.Client,
+            "/auth/login/mfa",
+            new JwtMfaVerifyRequest
+            {
+                MfaChallengeToken = challenge.MfaChallengeToken!,
+                Method = "Authenticator",
+                Code = loginCode,
+            },
+            ct);
+        verifyStatus.Should().Be(HttpStatusCode.OK);
+    }
+
     [Fact]
     public async Task MfaLoginEnforcesChallengeFiveAttemptCapAndTotpSingleUseReplayGuardAsync()
     {

@@ -215,12 +215,12 @@ public sealed class SigningKeyEdgeCaseCoverageTests
     public void RsaSigningKeyCoversCertificatesInvalidPemAndUnsupportedAlgorithm()
     {
         using var rsa = RSA.Create(2048);
-        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
         var rsaReq = new CertificateRequest("CN=rsa-signing-test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         using var rsaFullCert = rsaReq.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
         using var rsaPublicCert = X509CertificateLoader.LoadCertificate(rsaFullCert.RawData);
 
-        var ecReq = new CertificateRequest("CN=ec-not-rsa", ecdsa, HashAlgorithmName.SHA256);
+        var ecReq = new CertificateRequest("CN=ec-not-rsa", ecdsa, HashAlgorithmName.SHA384);
         using var ecCert = ecReq.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
 
         var invalidAlg = new RsaSigningKey { Kid = "rsa-bad-alg", Algorithm = (RsaSigningAlgorithm)999, Pem = rsa.ExportRSAPrivateKeyPem() };
@@ -266,9 +266,9 @@ public sealed class SigningKeyEdgeCaseCoverageTests
     [Fact]
     public void EcdsaSigningKeyCoversCertificatesInvalidPemAndUnsupportedAlgorithm()
     {
-        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
         using var rsa = RSA.Create(2048);
-        var ecReq = new CertificateRequest("CN=ec-signing-test", ecdsa, HashAlgorithmName.SHA256);
+        var ecReq = new CertificateRequest("CN=ec-signing-test", ecdsa, HashAlgorithmName.SHA384);
         using var ecFullCert = ecReq.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
         using var ecPublicCert = X509CertificateLoader.LoadCertificate(ecFullCert.RawData);
 
@@ -400,9 +400,13 @@ public sealed class SigningKeyEdgeCaseCoverageTests
     [InlineData("MLDsa87", typeof(MlDsaSigningKey), JwtAlgorithmNames.MLDsa87)]
     [InlineData("ES256", typeof(EcdsaSigningKey), JwtAlgorithmNames.ES256)]
     [InlineData("ES384", typeof(EcdsaSigningKey), JwtAlgorithmNames.ES384)]
+    [InlineData("ES512", typeof(EcdsaSigningKey), JwtAlgorithmNames.ES512)]
     [InlineData("PS256", typeof(RsaSigningKey), JwtAlgorithmNames.PS256)]
     [InlineData("PS384", typeof(RsaSigningKey), JwtAlgorithmNames.PS384)]
+    [InlineData("PS512", typeof(RsaSigningKey), JwtAlgorithmNames.PS512)]
     [InlineData("RS256", typeof(RsaSigningKey), JwtAlgorithmNames.RS256)]
+    [InlineData("RS384", typeof(RsaSigningKey), JwtAlgorithmNames.RS384)]
+    [InlineData("RS512", typeof(RsaSigningKey), JwtAlgorithmNames.RS512)]
     [InlineData("HS256", typeof(HmacSigningKey), JwtAlgorithmNames.HS256)]
     [InlineData("HS384", typeof(HmacSigningKey), JwtAlgorithmNames.HS384)]
     [InlineData("HS512", typeof(HmacSigningKey), JwtAlgorithmNames.HS512)]
@@ -423,6 +427,97 @@ public sealed class SigningKeyEdgeCaseCoverageTests
         mapped.AlgorithmName.Should().Be(expectedAlgorithmName);
         mapped.Kid.Should().Be("cfg-key");
         mapped.IsActiveSigningKey.Should().BeFalse();
+    }
+
+    [Fact]
+    public void EcdsaSigningKeyDefaultsToEs384AndFailsClosedForDeprecatedEs256Signing()
+    {
+        new EcdsaSigningKey().Algorithm.Should().Be(EcdsaSigningAlgorithm.ES384);
+        new JwtSigningKeyConfigurationEntry().Algorithm.Should().Be(JwtAlgorithmNames.ES384);
+
+        using var p256 = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var privatePem = p256.ExportECPrivateKeyPem();
+        var publicPem = p256.ExportSubjectPublicKeyInfoPem();
+
+#pragma warning disable CS0618 // Intentionally verifies fail-closed ES256 signing and retiring ES256 verification
+        var blockedSigner = new EcdsaSigningKey
+        {
+            Kid = "es256-blocked",
+            Algorithm = EcdsaSigningAlgorithm.ES256,
+            Pem = privatePem,
+            IsActiveSigningKey = true,
+        };
+        FluentActions.Invoking(() => blockedSigner.CreateSecurityKey(requirePrivateKey: true))
+            .Should().Throw<InvalidOperationException>()
+            .WithMessage("*deprecated algorithm 'ES256'*AllowDeprecatedAlgorithmForSigning*");
+
+        var retiringVerifier = new EcdsaSigningKey
+        {
+            Kid = "es256-verify",
+            Algorithm = EcdsaSigningAlgorithm.ES256,
+            Pem = publicPem,
+            IsActiveSigningKey = false,
+        };
+        using (var verified = retiringVerifier.CreateSecurityKey(requirePrivateKey: false))
+        {
+            verified.AlgorithmName.Should().Be(JwtAlgorithmNames.ES256);
+            verified.Key.KeyId.Should().Be("es256-verify");
+        }
+
+        var optedInSigner = new EcdsaSigningKey
+        {
+            Kid = "es256-optin",
+            Algorithm = EcdsaSigningAlgorithm.ES256,
+            AllowDeprecatedAlgorithmForSigning = true,
+            Pem = privatePem,
+            IsActiveSigningKey = true,
+        };
+        using (var signed = optedInSigner.CreateSecurityKey(requirePrivateKey: true))
+        {
+            signed.AlgorithmName.Should().Be(JwtAlgorithmNames.ES256);
+            signed.Key.KeyId.Should().Be("es256-optin");
+        }
+#pragma warning restore CS0618
+
+        var configEntry = new JwtSigningKeyConfigurationEntry
+        {
+            Kid = "es256-cfg",
+            Algorithm = JwtAlgorithmNames.ES256,
+            AllowDeprecatedAlgorithmForSigning = true,
+            Pem = privatePem,
+            IsActiveSigningKey = true,
+        };
+        var mapped = configEntry.ToSigningKey().Should().BeOfType<EcdsaSigningKey>().Subject;
+        mapped.AllowDeprecatedAlgorithmForSigning.Should().BeTrue();
+        using var mappedKey = mapped.CreateSecurityKey(requirePrivateKey: true);
+        mappedKey.AlgorithmName.Should().Be(JwtAlgorithmNames.ES256);
+    }
+
+    [Fact]
+    public void EcdsaSigningKeyRejectsNonNistCurveWithMatchingKeySize()
+    {
+        using var brainpool384 = ECDsa.Create(ECCurve.NamedCurves.brainpoolP384r1);
+        var privateKey = new EcdsaSigningKey
+        {
+            Kid = "bp-384-priv",
+            Algorithm = EcdsaSigningAlgorithm.ES384,
+            Pem = brainpool384.ExportECPrivateKeyPem(),
+            IsActiveSigningKey = true,
+        };
+        FluentActions.Invoking(() => privateKey.CreateSecurityKey(requirePrivateKey: true))
+            .Should().Throw<InvalidOperationException>()
+            .WithMessage("*NIST P-384 curve (OID 1.3.132.0.34)*");
+
+        var publicKey = new EcdsaSigningKey
+        {
+            Kid = "bp-384-pub",
+            Algorithm = EcdsaSigningAlgorithm.ES384,
+            Pem = brainpool384.ExportSubjectPublicKeyInfoPem(),
+            IsActiveSigningKey = false,
+        };
+        FluentActions.Invoking(() => publicKey.CreateSecurityKey(requirePrivateKey: false))
+            .Should().Throw<InvalidOperationException>()
+            .WithMessage("*NIST P-384 curve (OID 1.3.132.0.34)*");
     }
 
     [Theory]
