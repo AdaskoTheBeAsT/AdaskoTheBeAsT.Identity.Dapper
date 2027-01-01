@@ -213,7 +213,7 @@ public sealed class ClaimKindsAndTransformationTests
     public async Task StandaloneResourceApiEnrichesBackendAndDataClaimsWithoutUserManagerAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
         var frontendJwt = MintStandaloneFrontendJwt(ecdsa.ExportECPrivateKeyPem());
 
         await using var app = await StartStandaloneEnrichedResourceApiAsync(ecdsa.ExportSubjectPublicKeyInfoPem(), ct);
@@ -292,7 +292,7 @@ public sealed class ClaimKindsAndTransformationTests
         issuerOptions.SigningKeys.Add(new EcdsaSigningKey
         {
             Kid = "ec-standalone-1",
-            Algorithm = EcdsaSigningAlgorithm.ES256,
+            Algorithm = EcdsaSigningAlgorithm.ES384,
             Pem = privatePem,
             IsActiveSigningKey = true,
         });
@@ -315,7 +315,7 @@ public sealed class ClaimKindsAndTransformationTests
                 v.SigningKeys.Add(new EcdsaSigningKey
                 {
                     Kid = "ec-standalone-1",
-                    Algorithm = EcdsaSigningAlgorithm.ES256,
+                    Algorithm = EcdsaSigningAlgorithm.ES384,
                     Pem = publicPem,
                     IsActiveSigningKey = false,
                 });

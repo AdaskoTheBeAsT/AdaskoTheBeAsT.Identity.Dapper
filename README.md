@@ -10,11 +10,11 @@
 >
 > If you like ASP.NET Core Identity but do not want EF Core in the store layer, this repository gives you source-generated Dapper stores and SQL for SQL Server, PostgreSQL, MySQL, Oracle, and SQLite, plus optional ASP.NET Core post-quantum JWT, opaque bearer token, and MFA packages built for single-service and distributed microservice APIs.
 
-**Start here:** [Post-quantum security](#-post-quantum-security) · [Use the Identity stores](#-quick-start) · [Add JWT and MFA](#jwt-authentication-mfa-and-authorization) · [Store profiles and folders](#user-profiles-and-private-folders) · [Upgrade to 6.0.0](MIGRATION.md#migrating-from-5x-to-600)
+**Start here:** [Post-quantum security](#-post-quantum-security) · [Use the Identity stores](#-quick-start) · [Add JWT and MFA](#jwt-authentication-mfa-and-authorization) · [Store profiles and folders](#user-profiles-and-private-folders) · [Upgrade to 7.0.0](MIGRATION.md#migrating-from-6x-to-700)
 
 ## ✨ Why developers like it
 
-- 🛡️ **Post-quantum security built in (`6.0.0`):** first-class **ML-DSA-44 / 65 / 87** (NIST FIPS 204 / IETF RFC 9964) JWT signing and verification, zero-downtime classical-to-PQC key rotation with strict per-`kid` algorithm binding, opt-in RFC 9964 (`kty: "AKP"`) JWKS, **HMAC-SHA3** token secret hashing, and store-backed opaque access tokens with zero asymmetric overhead on the wire
+- 🛡️ **Post-quantum security & NIST Dec 2026 alignment (`7.0.0`):** first-class **ML-DSA-44 / 65 / 87** (NIST FIPS 204 / IETF RFC 9964) JWT signing and verification, NIST-aligned `ES384`/`ES512`/`PS*`/`RS*` interim defaults with exact NIST prime-field curve OID enforcement and fail-closed deprecated `ES256` signing guardrails, zero-downtime classical-to-PQC key rotation with strict per-`kid` algorithm binding, opt-in RFC 9964 (`kty: "AKP"`) JWKS, **HMAC-SHA3** token secret hashing, configurable SHA-256/SHA-512 TOTP, and store-backed opaque access tokens
 - ⚡ Fast runtime path powered by Dapper
 - 🧠 Source-generated stores and provider-specific SQL instead of hand-written plumbing
 - 🧩 Works with `string`, `int`, `long`, and `Guid` keys
@@ -221,7 +221,7 @@ Null-aware materializers cache up to 64 schema plans per entity type and compile
 
 ## 🛡️ Post-quantum security
 
-Version `6.0.0` makes `AdaskoTheBeAsT.Identity.Dapper.AspNetCore` **post-quantum ready and crypto-agile by design**, giving you a practical, standards-based migration path off classical RSA and ECDSA signatures without waiting for breaking rewrites.
+Version `7.0.0` builds on `6.0.0`'s post-quantum foundation and aligns all enabled defaults, curve validation, and guardrails with the **December 30, 2026 NIST/USG post-quantum statement** and updated NIST Crypto Transitions Timelines ([ADR 0002](docs/adr/0002-align-algorithms-with-nist-dec-2026-pqc-timelines.md)).
 
 | Capability | What it delivers | Standard / Details |
 | --- | --- | --- |
@@ -261,9 +261,9 @@ builder.Services.AddIdentityJwtApi<ApplicationUser>(options =>
     // Optional: keep a retiring classical key during rolling cutover (strictly bound to its kid + alg)
     options.SigningKeys.Add(new EcdsaSigningKey
     {
-        Kid = "es256-2025",
-        Algorithm = EcdsaSigningAlgorithm.ES256,
-        Pem = builder.Configuration["Auth:RetiringEs256PublicPem"],
+        Kid = "es384-2026",
+        Algorithm = EcdsaSigningAlgorithm.ES384,
+        Pem = builder.Configuration["Auth:RetiringEs384PublicPem"],
         IsActiveSigningKey = false,
     });
 });
@@ -278,7 +278,7 @@ app.MapGroup("/api/auth").MapIdentityJwtApi<ApplicationUser>(endpoints =>
 
 - **Host requirements for ML-DSA:** requires an OS cryptographic provider where `System.Security.Cryptography.MLDsa.IsSupported` is `true` (Windows 11 / Windows Server 2025 with PQC CNG support, or Linux with OpenSSL 3.5+). Startup fails fast with a clear diagnostic if ML-DSA is configured on an unsupported host.
 - **Need custom KMS/HSM or experimental hybrid algorithms?** Supply `CustomSigningKey` or register your own `IJwtSigningCredentialsProvider` / `IJwtValidationKeysProvider` (`UseCustomKeyProviders = true`).
-- **Deep dives:** [Post-quantum ML-DSA & rotation guide](docs/jwt-and-sessions.md#post-quantum-ml-dsa-signing-fips-204--rfc-9964) · [Quantum-safe hashing & opaque access tokens](docs/jwt-and-sessions.md#quantum-safe-token-hashing-and-entropy) · [ADR 0001: Why Composite ML-DSA & SLH-DSA are deferred to 6.x](docs/adr/0001-defer-composite-mldsa-and-slh-dsa.md)
+- **Deep dives:** [Post-quantum ML-DSA & rotation guide](docs/jwt-and-sessions.md#post-quantum-ml-dsa-signing-fips-204--rfc-9964) · [Quantum-safe hashing & opaque access tokens](docs/jwt-and-sessions.md#quantum-safe-token-hashing-and-entropy) · [ADR 0002: NIST Dec 2026 PQC alignment](docs/adr/0002-align-algorithms-with-nist-dec-2026-pqc-timelines.md) · [ADR 0001: Why Composite ML-DSA & SLH-DSA are deferred](docs/adr/0001-defer-composite-mldsa-and-slh-dsa.md)
 
 ## JWT authentication, MFA, and authorization
 
@@ -287,7 +287,7 @@ Install `AdaskoTheBeAsT.Identity.Dapper.AspNetCore` (.NET 10 or .NET 11) to add 
 | Feature | What you get | Guide |
 | --- | --- | --- |
 | JWT sign-in and sessions | Minimal API endpoints, rotating single-use refresh tokens, and logout for a token, session, or user | [JWT and sessions](docs/jwt-and-sessions.md) |
-| Post-quantum ML-DSA & JWKS | `ML-DSA-44` / `65` / `87` (FIPS 204 / RFC 9964), polymorphic `JwtSigningKey` rotation with per-`kid` algorithm binding, custom providers, and opt-in JWKS | [ML-DSA & JWKS](docs/jwt-and-sessions.md#post-quantum-ml-dsa-signing-fips-204--rfc-9964) · [ADR 0001](docs/adr/0001-defer-composite-mldsa-and-slh-dsa.md) |
+| Post-quantum ML-DSA & JWKS | `ML-DSA-44` / `65` / `87` (FIPS 204 / RFC 9964), NIST-aligned `ES384`/`ES512`/`PS*`/`RS*` interim defaults, polymorphic `JwtSigningKey` rotation with per-`kid` algorithm binding, custom providers, and opt-in JWKS | [ML-DSA & JWKS](docs/jwt-and-sessions.md#post-quantum-ml-dsa-signing-fips-204--rfc-9964) · [ADR 0002](docs/adr/0002-align-algorithms-with-nist-dec-2026-pqc-timelines.md) · [ADR 0001](docs/adr/0001-defer-composite-mldsa-and-slh-dsa.md) |
 | Opaque tokens & secret hashing | Store-backed opaque (reference) bearer access tokens (`Jwt`, `Opaque`, `JwtOrOpaque`), configurable HMAC-SHA2/SHA3 token hashing, and configurable opaque entropy | [Opaque access tokens](docs/jwt-and-sessions.md#opaque-reference-access-tokens) |
 | Multi-factor authentication | Authenticator TOTP, optional QR SVGs, email/SMS OTP, recovery codes, and one-time setup links | [MFA](docs/mfa.md) |
 | Step-up authorization | Require a validated token with MFA assurance for sensitive endpoints | [MFA policies](docs/mfa.md#require-mfa-for-a-sensitive-api-operation) |
@@ -343,9 +343,9 @@ The [sample walkthrough](samples/JwtSpa/README.md) starts a real ASP.NET Core is
 - [`samples/OracleConsoleApp/PrepareOracleDb.txt`](https://github.com/AdaskoTheBeAsT/AdaskoTheBeAsT.Identity.Dapper/blob/main/samples/OracleConsoleApp/PrepareOracleDb.txt) — Oracle prep notes
 - [`db/`](https://github.com/AdaskoTheBeAsT/AdaskoTheBeAsT.Identity.Dapper/tree/main/db) — provider schema scripts and SQL Server schema projects
 
-## Upgrading to 6.0.0
+## Upgrading to 7.0.0
 
-Upgrade the core runtime, provider packages, and ASP.NET Core JWT packages together and rebuild to regenerate the stores. Existing Identity tables do not need a schema migration for 6.0.0. Applications using `AdaskoTheBeAsT.Identity.Dapper.AspNetCore` have breaking changes: migrate `JwtSigningKeyDescriptor` / `JwtKeyAlgorithm` to the polymorphic `JwtSigningKey` hierarchy (`MlDsaSigningKey`, `EcdsaSigningKey`, `RsaSigningKey`, `HmacSigningKey`, `CustomSigningKey`), and apply the JWT persistence schema updates required for all database-backed JWT deployments (create `IdentityJwtOpaqueAccessTokens` / `<prefix>_access` even for JWT-only apps, and explicitly `ALTER TABLE` existing SQL Server 5.x hash and key-ID columns). Review the [6.0.0 migration guide](MIGRATION.md#migrating-from-5x-to-600), the [5.2.0 migration steps](MIGRATION.md#migrating-from-5x-to-520), or the [4.x migration](MIGRATION.md#migrating-from-4x-to-500). See the [changelog](CHANGELOG.md) for full release details.
+Upgrade the core runtime, provider packages, and ASP.NET Core JWT packages together and rebuild to regenerate the stores. No database schema changes are required when upgrading from `6.0.0` to `7.0.0`. Applications using `AdaskoTheBeAsT.Identity.Dapper.AspNetCore` have breaking cryptographic defaults and guardrails: `EcdsaSigningKey.Algorithm` and `JwtSigningKeyConfigurationEntry.Algorithm` now default to `ES384`, `EcdsaSigningAlgorithm.ES256` is marked `[Obsolete]` and fails closed for active signing unless `AllowDeprecatedAlgorithmForSigning = true` is explicitly set (retiring verification keys continue working without opt-in), and `EcdsaSigningKey` now enforces exact NIST prime-field curve OIDs. Review the [7.0.0 migration guide](MIGRATION.md#migrating-from-6x-to-700), the [6.0.0 migration guide](MIGRATION.md#migrating-from-5x-to-600), the [5.2.0 migration steps](MIGRATION.md#migrating-from-5x-to-520), or the [4.x migration](MIGRATION.md#migrating-from-4x-to-500). See the [changelog](CHANGELOG.md) for full release details.
 
 ### Example API notes and limitations
 

@@ -18,13 +18,22 @@ public sealed class RsaSigningKey : JwtSigningKey
         {
             RsaSigningAlgorithm.PS256 => JwtAlgorithmNames.PS256,
             RsaSigningAlgorithm.PS384 => JwtAlgorithmNames.PS384,
+            RsaSigningAlgorithm.PS512 => JwtAlgorithmNames.PS512,
             RsaSigningAlgorithm.RS256 => JwtAlgorithmNames.RS256,
+            RsaSigningAlgorithm.RS384 => JwtAlgorithmNames.RS384,
+            RsaSigningAlgorithm.RS512 => JwtAlgorithmNames.RS512,
             _ => Algorithm.ToString(),
         };
 
     public override JwtMaterializedKey CreateSecurityKey(bool requirePrivateKey)
     {
-        if (Algorithm is not (RsaSigningAlgorithm.PS256 or RsaSigningAlgorithm.PS384 or RsaSigningAlgorithm.RS256))
+        if (Algorithm is not (
+            RsaSigningAlgorithm.PS256 or
+            RsaSigningAlgorithm.PS384 or
+            RsaSigningAlgorithm.PS512 or
+            RsaSigningAlgorithm.RS256 or
+            RsaSigningAlgorithm.RS384 or
+            RsaSigningAlgorithm.RS512))
         {
             throw new InvalidOperationException($"Unsupported RSA algorithm '{Algorithm}'.");
         }

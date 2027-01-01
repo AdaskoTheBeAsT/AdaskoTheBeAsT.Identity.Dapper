@@ -54,7 +54,7 @@ internal sealed class JwtTestHostHarness : IAsyncDisposable
         string environmentName = "Production",
         Action<WebApplication>? configureApp = null)
     {
-        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
         var privatePem = ecdsa.ExportECPrivateKeyPem();
         var tokenHashKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
 
@@ -84,7 +84,7 @@ internal sealed class JwtTestHostHarness : IAsyncDisposable
             options.SigningKeys.Add(new EcdsaSigningKey
             {
                 Kid = "ec-primary",
-                Algorithm = EcdsaSigningAlgorithm.ES256,
+                Algorithm = EcdsaSigningAlgorithm.ES384,
                 Pem = privatePem,
                 IsActiveSigningKey = true,
             });

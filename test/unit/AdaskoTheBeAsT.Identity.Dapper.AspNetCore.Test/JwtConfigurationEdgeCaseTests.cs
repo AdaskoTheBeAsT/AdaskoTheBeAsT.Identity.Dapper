@@ -22,6 +22,7 @@ public sealed class JwtConfigurationEdgeCaseTests
             InMemoryRevocationCapacity = -1,
         };
         options.Mfa.AuthenticatorIssuer = " ";
+        options.Mfa.AuthenticatorHashAlgorithm = (TotpHashAlgorithm)999;
         options.Mfa.ChallengeLifetime = TimeSpan.FromHours(2);
         options.Mfa.MaxChallengeAttempts = 21;
         options.Mfa.ResendCooldown = TimeSpan.FromSeconds(-1);
@@ -41,6 +42,7 @@ public sealed class JwtConfigurationEdgeCaseTests
             "InMemoryRefreshTokenCapacity must be positive.",
             "InMemoryRevocationCapacity must be positive.",
             "Mfa.AuthenticatorIssuer must be specified.",
+            "Mfa.AuthenticatorHashAlgorithm must be a supported TotpHashAlgorithm value.",
             "Mfa.ChallengeLifetime must be positive and at most 1 hour.",
             "Mfa.MaxChallengeAttempts must be between 1 and 20.",
             "Mfa.ResendCooldown cannot be negative.",
@@ -128,11 +130,11 @@ public sealed class JwtConfigurationEdgeCaseTests
     [Fact]
     public void ValidationAcceptsPublicKeysButIssuanceRequiresPrivateKeyAndCorrectCurve()
     {
-        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
         var key = new EcdsaSigningKey
         {
             Kid = "ec",
-            Algorithm = EcdsaSigningAlgorithm.ES256,
+            Algorithm = EcdsaSigningAlgorithm.ES384,
             Pem = ecdsa.ExportSubjectPublicKeyInfoPem(),
             IsActiveSigningKey = true,
         };
@@ -150,10 +152,43 @@ public sealed class JwtConfigurationEdgeCaseTests
         issuer.Validate(name: null, options).Failed.Should().BeTrue();
         key.Pem = ecdsa.ExportECPrivateKeyPem();
         issuer.Validate(name: null, options).Succeeded.Should().BeTrue();
-        key.Algorithm = EcdsaSigningAlgorithm.ES384;
-        validator.Validate(name: null, options).Failures.Should().ContainSingle().Which.Should().Contain("384-bit EC curve");
+        key.Algorithm = EcdsaSigningAlgorithm.ES512;
+        validator.Validate(name: null, options).Failures.Should().ContainSingle().Which.Should().Contain("521-bit EC curve");
         key.Pem = null;
         validator.Validate(name: null, options).Failures.Should().ContainSingle().Which.Should().Contain("requires Pem");
+    }
+
+    [Fact]
+    public void IssuerValidatorRejectsActiveEs256WithoutOptInWhileValidationAcceptsRetiringEs256()
+    {
+        using var p256 = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+#pragma warning disable CS0618 // Intentionally validates NIST Dec 2026 ES256 deprecation policy
+        var key = new EcdsaSigningKey
+        {
+            Kid = "ec-legacy",
+            Algorithm = EcdsaSigningAlgorithm.ES256,
+            Pem = p256.ExportECPrivateKeyPem(),
+            IsActiveSigningKey = true,
+        };
+#pragma warning restore CS0618
+
+        var options = new IdentityJwtOptions
+        {
+            Issuer = "issuer",
+            TokenHashKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+        };
+        options.Audiences.Add("audience");
+        options.SigningKeys.Add(key);
+
+        var issuerValidator = new IdentityJwtOptionsValidator();
+        var validationValidator = new IdentityJwtValidationOptionsValidator();
+
+        validationValidator.Validate(name: null, options).Succeeded.Should().BeTrue();
+        issuerValidator.Validate(name: null, options).Failures.Should().ContainSingle()
+            .Which.Should().Contain("AllowDeprecatedAlgorithmForSigning");
+
+        key.AllowDeprecatedAlgorithmForSigning = true;
+        issuerValidator.Validate(name: null, options).Succeeded.Should().BeTrue();
     }
 
     [Fact]

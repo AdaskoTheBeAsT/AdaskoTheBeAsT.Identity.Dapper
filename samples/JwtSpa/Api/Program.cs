@@ -49,7 +49,7 @@ builder.Services.AddIdentityCore<ApplicationUser>(options => options.User.Requir
     .AddDefaultTokenProviders();
 builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
 
-using var signingKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+using var signingKey = ECDsa.Create(ECCurve.NamedCurves.nistP384);
 var privatePem = signingKey.ExportECPrivateKeyPem();
 builder.Services.AddIdentityJwtApi<ApplicationUser>(options =>
     {
@@ -59,7 +59,7 @@ builder.Services.AddIdentityJwtApi<ApplicationUser>(options =>
         options.SigningKeys.Add(new EcdsaSigningKey
         {
             Kid = "local",
-            Algorithm = EcdsaSigningAlgorithm.ES256,
+            Algorithm = EcdsaSigningAlgorithm.ES384,
             Pem = privatePem,
         });
         options.Mfa.AuthenticatorIssuer = "Identity Dapper Demo";

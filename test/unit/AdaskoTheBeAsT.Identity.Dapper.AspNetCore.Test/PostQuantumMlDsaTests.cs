@@ -105,8 +105,16 @@ public sealed class PostQuantumMlDsaTests
         var pqSeed = mldsa.ExportMLDsaPrivateSeed();
         var pqPublic = mldsa.ExportMLDsaPublicKey();
 
+#pragma warning disable CS0618 // Intentionally verifies rolling migration off retiring ES256 onto ML-DSA-65
         var legacyToken = await MintTokenAsync(
-            new EcdsaSigningKey { Kid = "es256-2025", Algorithm = EcdsaSigningAlgorithm.ES256, Pem = esPrivate, IsActiveSigningKey = true },
+            new EcdsaSigningKey
+            {
+                Kid = "es256-2025",
+                Algorithm = EcdsaSigningAlgorithm.ES256,
+                AllowDeprecatedAlgorithmForSigning = true,
+                Pem = esPrivate,
+                IsActiveSigningKey = true,
+            },
             time,
             ct);
         var pqcToken = await MintTokenAsync(
@@ -114,7 +122,14 @@ public sealed class PostQuantumMlDsaTests
             time,
             ct);
         var spoofedKidToken = await MintTokenAsync(
-            new EcdsaSigningKey { Kid = "mldsa-2026", Algorithm = EcdsaSigningAlgorithm.ES256, Pem = esPrivate, IsActiveSigningKey = true },
+            new EcdsaSigningKey
+            {
+                Kid = "mldsa-2026",
+                Algorithm = EcdsaSigningAlgorithm.ES256,
+                AllowDeprecatedAlgorithmForSigning = true,
+                Pem = esPrivate,
+                IsActiveSigningKey = true,
+            },
             time,
             ct);
 
@@ -125,6 +140,7 @@ public sealed class PostQuantumMlDsaTests
                 new MlDsaSigningKey { Kid = "mldsa-2026", Algorithm = MlDsaSigningAlgorithm.MLDsa65, PublicKey = pqPublic, IsActiveSigningKey = false },
             ],
             ct);
+#pragma warning restore CS0618
 
         var keysProvider = resourceApi.Services.GetRequiredService<IJwtValidationKeysProvider>();
         keysProvider.ResolveValidationKeys("es256-2025", JwtAlgorithmNames.ES256).Should().ContainSingle();

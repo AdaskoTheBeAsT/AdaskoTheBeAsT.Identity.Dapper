@@ -315,11 +315,11 @@ public sealed class OptionsDiAndAuthServiceCoverageTests
             o.Issuer = "https://issuer.example.test";
             o.Audiences.Add("https://api.example.test");
             o.TokenHashKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
-            using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
             o.SigningKeys.Add(new EcdsaSigningKey
             {
                 Kid = "ec-1",
-                Algorithm = EcdsaSigningAlgorithm.ES256,
+                Algorithm = EcdsaSigningAlgorithm.ES384,
                 Pem = ecdsa.ExportECPrivateKeyPem(),
                 IsActiveSigningKey = true,
             });

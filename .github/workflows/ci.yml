@@ -21,6 +21,7 @@ jobs:
     uses: AdaskoTheBeAsT/github-actions/.github/workflows/dotnet-build-sonarqube-nuget.yml@v2
     with:
       dotnet_versions: ${{ vars.DOTNET_VERSIONS }}
+      run_resharper_inspectcode: false
       runs_on: ${{ vars.RUNS_ON }}
       solution_name: ${{ vars.SOLUTION_NAME }}
       sonar_organization: ${{ vars.SONAR_ORGANIZATION }}

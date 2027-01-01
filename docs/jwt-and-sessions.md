@@ -21,7 +21,7 @@ var issuer = builder.Services.AddIdentityJwtApi<ApplicationUser>(options =>
     options.SigningKeys.Add(new EcdsaSigningKey
     {
         Kid = "signing-1",
-        Algorithm = EcdsaSigningAlgorithm.ES256,
+        Algorithm = EcdsaSigningAlgorithm.ES384,
         Pem = builder.Configuration["Auth:PrivatePem"],
         IsActiveSigningKey = true,
     });
@@ -71,13 +71,22 @@ To migrate from `ES256` to `ML-DSA-65` without downtime:
 2. Add the `MlDsaSigningKey` with `IsActiveSigningKey = true` on the issuer and set `IsActiveSigningKey = false` on the previous `EcdsaSigningKey`.
 3. After the access-token lifetime plus clock skew elapses, remove the retired `EcdsaSigningKey`.
 
+### NIST December 2026 timelines, `ES256` deprecation, and CNSA 2.0
+
+Following NIST's December 30, 2026 post-quantum guidance (see [ADR 0002](adr/0002-align-algorithms-with-nist-dec-2026-pqc-timelines.md)):
+
+- **Recommended primary signing:** `ML-DSA-65` (NIST default) or `ML-DSA-87` (CNSA 2.0).
+- **Valid classical interim algorithms (NIST Acceptable through Dec 31, 2028):** `ES384` (NIST P-384, default for `EcdsaSigningKey` and `JwtSigningKeyConfigurationEntry`), `ES512` (NIST P-521), and RSA >= 2048 bits (`PS256`, `PS384`, `PS512`, `RS256`, `RS384`, `RS512`; use >= 3072-bit RSA + `PS384`/`RS384` for CNSA 1.0). `EcdsaSigningKey` enforces exact NIST prime-field curve OIDs and rejects non-NIST curves such as `secp256k1` or Brainpool.
+- **Deprecated `ES256` (NIST P-256):** Marked `[Obsolete]` and blocked for active signing by default. Retiring `ES256` verification keys (`IsActiveSigningKey = false`) continue to verify without opt-in. To temporarily continue active `ES256` signing during transition prior to January 1, 2028, set `AllowDeprecatedAlgorithmForSigning = true`.
+- **CNSA 2.0 deployment profile:** Configure `MlDsaSigningAlgorithm.MLDsa87` (or `AccessTokenFormat.Opaque`), `TokenSecretHashAlgorithm.HmacSha384` or `HmacSha512` (>= 48 / 64 bytes key material), `OpaqueTokenByteCount >= 32`, and `TotpHashAlgorithm.Sha512` (or `Sha256` where supported by authenticator clients).
+
 > **Header size note:** `ML-DSA-65` signatures are ~3,309 bytes raw (~4.4 KB Base64Url in a JWT). Verify that reverse proxies, CDNs, and gateways allow at least 8–16 KB request headers, or use [opaque access tokens](#opaque-reference-access-tokens) if header budgets are tight.
 >
-> For why Composite ML-DSA and SLH-DSA are deferred from 6.0.0, see [ADR 0001](adr/0001-defer-composite-mldsa-and-slh-dsa.md).
+> For the December 30, 2026 NIST algorithm alignment decision, see [ADR 0002](adr/0002-align-algorithms-with-nist-dec-2026-pqc-timelines.md); for why Composite ML-DSA and SLH-DSA remain deferred, see [ADR 0001](adr/0001-defer-composite-mldsa-and-slh-dsa.md).
 
 ## Configuration binding, custom key providers, and JWKS
 
-- **`IConfiguration` binding:** Use `options.BindFromConfiguration(builder.Configuration.GetSection("IdentityJwt"))` to bind polymorphic `SigningKeys` entries based on their `"Algorithm"` value (`ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`, `ES256`, `ES384`, `PS256`, `PS384`, `RS256`, `HS256`, `HS384`, `HS512`).
+- **`IConfiguration` binding:** Use `options.BindFromConfiguration(builder.Configuration.GetSection("IdentityJwt"))` to bind polymorphic `SigningKeys` entries based on their `"Algorithm"` value (`ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`, `ES256`, `ES384`, `ES512`, `PS256`, `PS384`, `PS512`, `RS256`, `RS384`, `RS512`, `HS256`, `HS384`, `HS512`).
 - **Custom KMS/HSM providers:** Register `IJwtSigningCredentialsProvider` / `IJwtValidationKeysProvider` via `AddSigningCredentialsProvider<T>()` / `AddValidationKeysProvider<T>()` and set `options.UseCustomKeyProviders = true`, or supply a `CustomSigningKey` entry.
 - **Public JWKS:** Inject `IJwtJwksProvider` to build public RFC 9964 (`kty: "AKP"`) and classical (`EC`/`RSA`) JWK sets programmatically (private key parameters and symmetric `HS*` keys are never exported). To expose an HTTP endpoint, enable it on `MapIdentityJwtApi`:
 

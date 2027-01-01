@@ -1047,8 +1047,9 @@ internal sealed class IdentityJwtAuthenticationService<TUser> : IIdentityJwtAuth
         CancellationToken cancellationToken)
     {
         var secret = await _mfaTokenManager.GetActiveAuthenticatorKeyAsync(user).ConfigureAwait(false);
+        var hashAlgorithm = _optionsMonitor.CurrentValue.Mfa.AuthenticatorHashAlgorithm;
         if (string.IsNullOrWhiteSpace(secret) ||
-            !TotpCodeHelper.TryValidateCode(secret, rawCode, nowUtc, out var matchedStep))
+            !TotpCodeHelper.TryValidateCode(secret, rawCode, nowUtc, out var matchedStep, hashAlgorithm))
         {
             return (false, string.Empty);
         }

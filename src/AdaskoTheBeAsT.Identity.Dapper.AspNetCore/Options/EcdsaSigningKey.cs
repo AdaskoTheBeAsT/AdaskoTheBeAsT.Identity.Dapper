@@ -8,7 +8,13 @@ namespace AdaskoTheBeAsT.Identity.Dapper.AspNetCore.Options;
 
 public sealed class EcdsaSigningKey : JwtSigningKey
 {
-    public EcdsaSigningAlgorithm Algorithm { get; set; } = EcdsaSigningAlgorithm.ES256;
+    private const string NistP256Oid = "1.2.840.10045.3.1.7";
+    private const string NistP384Oid = "1.3.132.0.34";
+    private const string NistP521Oid = "1.3.132.0.35";
+
+    public EcdsaSigningAlgorithm Algorithm { get; set; } = EcdsaSigningAlgorithm.ES384;
+
+    public bool AllowDeprecatedAlgorithmForSigning { get; set; }
 
     public string? Pem { get; set; }
 
@@ -17,19 +23,25 @@ public sealed class EcdsaSigningKey : JwtSigningKey
     public override string AlgorithmName =>
         Algorithm switch
         {
+#pragma warning disable CS0618 // Retained for retiring ES256 verification and explicit opt-in transition signing
             EcdsaSigningAlgorithm.ES256 => JwtAlgorithmNames.ES256,
+#pragma warning restore CS0618
             EcdsaSigningAlgorithm.ES384 => JwtAlgorithmNames.ES384,
+            EcdsaSigningAlgorithm.ES512 => JwtAlgorithmNames.ES512,
             _ => Algorithm.ToString(),
         };
 
     public override JwtMaterializedKey CreateSecurityKey(bool requirePrivateKey)
     {
-        var expectedKeySizeBits = Algorithm switch
+        var (expectedKeySizeBits, expectedCurveOid, expectedCurveName) = ResolveCurveExpectation(Algorithm);
+
+        if (requirePrivateKey && IsDeprecatedAlgorithm(Algorithm) && !AllowDeprecatedAlgorithmForSigning)
         {
-            EcdsaSigningAlgorithm.ES256 => 256,
-            EcdsaSigningAlgorithm.ES384 => 384,
-            _ => throw new InvalidOperationException($"Unsupported ECDSA algorithm '{Algorithm}'."),
-        };
+            throw new InvalidOperationException(
+                $"Active signing key '{Kid}' uses deprecated algorithm '{AlgorithmName}' (ECDSA P-256). " +
+                "NIST deprecated ECDSA P-256 on December 30, 2026 (disallowed for signing after December 31, 2027). " +
+                "Migrate to ML-DSA-65/ML-DSA-87 (FIPS 204) or ES384/ES512, or set AllowDeprecatedAlgorithmForSigning = true during transition.");
+        }
 
         var hasPem = !string.IsNullOrWhiteSpace(Pem);
         var hasCert = Certificate != null;
@@ -48,13 +60,7 @@ public sealed class EcdsaSigningKey : JwtSigningKey
         var ecdsa = ImportEcdsa(hasPem, requirePrivateKey);
         try
         {
-            if (ecdsa.KeySize != expectedKeySizeBits)
-            {
-                throw new InvalidOperationException(
-                    string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"JWT key '{Kid}' using '{AlgorithmName}' requires a {expectedKeySizeBits}-bit EC curve."));
-            }
+            ValidateKeySizeAndCurve(ecdsa, expectedKeySizeBits, expectedCurveOid, expectedCurveName);
 
             if (requirePrivateKey && hasPem)
             {
@@ -78,6 +84,47 @@ public sealed class EcdsaSigningKey : JwtSigningKey
         {
             ecdsa.Dispose();
             throw;
+        }
+    }
+
+    private static (int KeySizeBits, string CurveOid, string CurveName) ResolveCurveExpectation(EcdsaSigningAlgorithm algorithm) =>
+        algorithm switch
+        {
+#pragma warning disable CS0618 // Retained for retiring ES256 verification and explicit opt-in transition signing
+            EcdsaSigningAlgorithm.ES256 => (256, NistP256Oid, "NIST P-256"),
+#pragma warning restore CS0618
+            EcdsaSigningAlgorithm.ES384 => (384, NistP384Oid, "NIST P-384"),
+            EcdsaSigningAlgorithm.ES512 => (521, NistP521Oid, "NIST P-521"),
+            _ => throw new InvalidOperationException($"Unsupported ECDSA algorithm '{algorithm}'."),
+        };
+
+    private static bool IsDeprecatedAlgorithm(EcdsaSigningAlgorithm algorithm)
+    {
+#pragma warning disable CS0618 // Explicitly detects deprecated ES256 active signing
+        return algorithm == EcdsaSigningAlgorithm.ES256;
+#pragma warning restore CS0618
+    }
+
+    private void ValidateKeySizeAndCurve(
+        ECDsa ecdsa,
+        int expectedKeySizeBits,
+        string expectedCurveOid,
+        string expectedCurveName)
+    {
+        if (ecdsa.KeySize != expectedKeySizeBits)
+        {
+            throw new InvalidOperationException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"JWT key '{Kid}' using '{AlgorithmName}' requires a {expectedKeySizeBits}-bit EC curve."));
+        }
+
+        var publicParameters = ecdsa.ExportParameters(includePrivateParameters: false);
+        if (!publicParameters.Curve.IsNamed ||
+            !string.Equals(publicParameters.Curve.Oid?.Value, expectedCurveOid, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"JWT key '{Kid}' using '{AlgorithmName}' requires the {expectedCurveName} curve (OID {expectedCurveOid}).");
         }
     }
 
